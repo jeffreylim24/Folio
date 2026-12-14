@@ -1,7 +1,9 @@
 import pytest
+from pydantic_ai.exceptions import ModelAPIError
+from pydantic_ai.messages import ModelResponse
 from pydantic_ai.models.function import FunctionModel
 
-from folio.agent import Chat
+from folio.agent import Chat, ChatError
 
 
 def fake_model(*chunks: str) -> tuple[FunctionModel, list[int]]:
@@ -52,3 +54,51 @@ def test_failed_turn_is_dropped_from_history():
         list(chat.send("first"))
 
     assert "".join(chat.send("again")) == "ok"
+
+
+def test_missing_api_key_fails_at_startup(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+    with pytest.raises(ChatError, match="ANTHROPIC_API_KEY"):
+        Chat("anthropic:claude-sonnet-5-5")
+
+
+def test_api_error_becomes_chat_error_and_drops_the_turn():
+    calls = 0
+
+    async def fails_once(messages, info):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise ModelAPIError(model_name="fake", message="Connection error.")
+        assert len(messages) == 1  # the failed turn left nothing behind
+        yield "ok"
+
+    chat = Chat(FunctionModel(stream_function=fails_once))
+
+    with pytest.raises(ChatError, match="Connection error"):
+        list(chat.send("first"))
+
+    assert "".join(chat.send("again")) == "ok"
+
+
+def test_interrupted_reply_keeps_what_was_shown():
+    requests = []
+
+    async def stream(messages, info):
+        requests.append(list(messages))
+        for chunk in ("Once ", "upon ", "a time"):
+            yield chunk
+
+    chat = Chat(FunctionModel(stream_function=stream))
+
+    reply = chat.send("tell me a story")
+    next(reply)
+    next(reply)
+    reply.close()  # stop reading, as Ctrl-C does
+    list(chat.send("what happened to the story?"))
+
+    question, partial, follow_up = requests[-1]
+    assert isinstance(partial, ModelResponse)
+    assert partial.state == "interrupted"
+    assert partial.text == "Once upon "
