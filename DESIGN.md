@@ -11,8 +11,8 @@ and later uses that KB to tailor resumes, review them, and assess job fit.
 
 Why: one resume doesn't hold enough about a person to tailor against a job
 description. A richer KB built from many sources does. Today I run this as
-an "LLM wiki" maintained by Claude Code through prose rules (see
-reference/). Those rules are Folio's spec: never invent a fact, ask instead
+an "LLM wiki" maintained by Claude Code through prose rules. Those rules
+are Folio's spec: never invent a fact, ask instead
 of guessing, flag conflicts instead of overwriting, no duplicate entities,
 store facts not wording. The weakness is that prose rules hold only if the
 model follows them in that session. Folio enforces them in code where it can
