@@ -1,7 +1,8 @@
 # Folio design
 
-Status: agreed 2026-12-14. Slice 1 is settled. Everything after it is a
-starting point to revisit when we get there, not a plan to execute.
+Status: agreed 2026-12-14. Slices 1 and 2 are settled. Everything after
+them is a starting point to revisit when we get there, not a plan to
+execute.
 
 ## 1. What Folio is and why
 
@@ -170,29 +171,35 @@ and nothing is rounded up.
 
 ## 10. Slices
 
-Slice 1: a real chat, then a first ingest (settled)
+Slice 1: terminal chat (settled)
 1. Project skeleton (uv, pytest, ruff); `folio` starts a chat prompt.
 2. Real streaming chat with Sonnet through Pydantic AI: a plain chatbot.
-3. Pydantic models for Entity, Fact and Source, with YAML save/load
+Done when: I run `folio`, type messages, and get streamed replies from
+Sonnet in an ongoing conversation.
+
+Slice 2: a first ingest (settled)
+1. Pydantic models for Entity, Fact and Source, with YAML save/load
    (round-trip test).
-4. Render an entity to markdown in the KB folder.
-5. Tool loop with the read tools.
-6. Staged `create_entity` and `add_fact`, with the quote check.
-7. Changeset view: accept/reject, write YAML, render pages.
+2. Render an entity to markdown in the KB folder.
+3. Tool loop with the read tools.
+4. Staged `create_entity` and `add_fact`, with the quote check.
+5. Changeset view: accept/reject, write YAML, render pages.
 Done when: I paste my resume's text, review the proposed facts with their
 quotes, accept, and browse the result in Obsidian.
 
+Each slice gets its own feature branch, named for what it delivers.
+
 Later slices (provisional)
-2. Ingest a second document properly: `find_similar`, the single-value
+3. Ingest a second document properly: `find_similar`, the single-value
    rules, `flag_conflict`, `record_change`, `ask_user` with batched
    questions, committing the KB repo on accept.
-3. Ingest parity with my current `ingest-resume` skill: PDF and .docx input,
+4. Ingest parity with my current `ingest-resume` skill: PDF and .docx input,
    the interview style for typed facts, open questions about gaps, edit
    detection. Check-in: is the terminal still working for me, or is it time
    for a panel or my own app?
-4. Evals: choose the runner, first persona, 3–5 fixtures, deterministic
+5. Evals: choose the runner, first persona, 3–5 fixtures, deterministic
    scorers, capturing real failures.
-5. Model comparison (Opus/Sonnet/Haiku), then a provider comparison
+6. Model comparison (Opus/Sonnet/Haiku), then a provider comparison
    (e.g. OpenAI, Gemini, a local model through Ollama); LLM judge plus
    calibration.
-6. Then: tailoring, tidying the KB, resume review, job-fit scoring.
+7. Then: tailoring, tidying the KB, resume review, job-fit scoring.

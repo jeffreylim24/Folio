@@ -58,12 +58,13 @@ others planned and compared using the same eval harness.
 
 ## Roadmap
 
-1. Terminal chat, then a first ingest into an empty knowledge base
-2. Duplicates, conflicts, changes over time and batched questions
-3. PDF and .docx input, gap questions, edit detection
-4. Eval harness: personas, fixtures and scorers
-5. Model and provider comparisons, and a calibrated LLM judge
-6. Resume tailoring, knowledge-base tidying, resume review, job-fit scoring
+1. Terminal chat with streamed replies
+2. A first ingest into an empty knowledge base
+3. Duplicates, conflicts, changes over time and batched questions
+4. PDF and .docx input, gap questions, edit detection
+5. Eval harness: personas, fixtures and scorers
+6. Model and provider comparisons, and a calibrated LLM judge
+7. Resume tailoring, knowledge-base tidying, resume review, job-fit scoring
 
 Everything past the current slice is provisional. See
 [DESIGN.md](DESIGN.md) for details.
