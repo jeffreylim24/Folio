@@ -1,0 +1,39 @@
+[project]
+name = "folio"
+version = "0.1.0"
+description = "A local-first agent that builds a knowledge base of your career and tailors resumes from it."
+readme = "README.md"
+authors = [
+    { name = "Jeffrey Lim", email = "jeffreylim24@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "prompt-toolkit>=3.0.53",
+    "pydantic-ai-slim[anthropic]>=2.81.0",
+    "python-dotenv>=1.2.4",
+]
+
+[project.scripts]
+folio = "folio.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.4,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle: style errors
+    "F",   # pyflakes: unused imports, undefined names
+    "I",   # isort: import order
+    "UP",  # pyupgrade: modern syntax for our Python version
+    "B",   # flake8-bugbear: likely bugs
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
