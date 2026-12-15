@@ -97,6 +97,11 @@ def test_missing_api_key_fails_at_startup(monkeypatch):
         Chat("anthropic:claude-sonnet-5-5")
 
 
+def test_unknown_model_fails_at_startup():
+    with pytest.raises(ChatError, match="Unknown model"):
+        Chat("nope:model")
+
+
 def test_api_error_becomes_chat_error_and_drops_the_turn():
     calls = 0
 
@@ -158,3 +163,43 @@ def test_api_errors_get_friendly_messages(error_type, message):
 
     with pytest.raises(ChatError, match=message):
         list(chat.send("hi"))
+
+
+def test_ctrl_c_mid_reply_keeps_what_was_shown():
+    requests = []
+
+    async def stream(messages, info):
+        requests.append(list(messages))
+        if len(requests) == 1:
+            yield "Once "
+            raise KeyboardInterrupt  # what Ctrl-C raises mid-stream
+        yield "ok"
+
+    chat = Chat(FunctionModel(stream_function=stream))
+
+    with pytest.raises(KeyboardInterrupt):
+        list(chat.send("tell me a story"))
+    list(chat.send("what happened to the story?"))
+
+    question, partial, follow_up = requests[-1]
+    assert isinstance(partial, ModelResponse)
+    assert partial.state == "interrupted"
+    assert partial.text == "Once "
+
+
+def test_ctrl_c_before_any_text_drops_the_turn():
+    message_counts = []
+
+    async def stream(messages, info):
+        message_counts.append(len(messages))
+        if len(message_counts) == 1:
+            raise KeyboardInterrupt
+        yield "ok"
+
+    chat = Chat(FunctionModel(stream_function=stream))
+
+    with pytest.raises(KeyboardInterrupt):
+        list(chat.send("first"))
+    list(chat.send("again"))
+
+    assert message_counts == [1, 1]  # nothing of "first" was kept
