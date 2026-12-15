@@ -1,9 +1,19 @@
 """The chat core. The only module that imports pydantic_ai."""
 
+import os
 from collections.abc import Iterator
 
 from pydantic_ai.direct import model_request_stream_sync
-from pydantic_ai.exceptions import ModelAPIError, UserError
+from pydantic_ai.exceptions import (
+    ModelAPIError,
+    ModelAuthenticationError,
+    ModelConnectionError,
+    ModelContextWindowExceededError,
+    ModelQuotaExceededError,
+    ModelRateLimitError,
+    ModelUnavailableError,
+    UserError,
+)
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -18,6 +28,36 @@ from pydantic_ai.models import Model, infer_model
 
 DEFAULT_MODEL = "anthropic:claude-sonnet-5-5"
 
+# What to tell the user for each kind of failed request. The first
+# matching type wins; anything unlisted falls back to the raw message.
+_FRIENDLY_ERRORS: list[tuple[type[ModelAPIError], str]] = [
+    (
+        ModelAuthenticationError,
+        "Anthropic rejected the API key. Check ANTHROPIC_API_KEY.",
+    ),
+    (
+        ModelQuotaExceededError,
+        "Your Anthropic account is out of credits or quota."
+        " Check billing in the Anthropic Console.",
+    ),
+    (
+        ModelRateLimitError,
+        "Rate limited by Anthropic. Wait a moment and try again.",
+    ),
+    (
+        ModelUnavailableError,
+        "Anthropic is temporarily unavailable. Try again shortly.",
+    ),
+    (
+        ModelConnectionError,
+        "Couldn't reach Anthropic. Check your internet connection.",
+    ),
+    (
+        ModelContextWindowExceededError,
+        "The conversation is too long for the model. Restart folio to begin a new one.",
+    ),
+]
+
 
 class ChatError(Exception):
     """The chat could not start or a turn could not be completed.
@@ -31,8 +71,16 @@ class Chat:
     """An ongoing conversation with a model."""
 
     def __init__(self, model: Model | str = DEFAULT_MODEL) -> None:
+        # pydantic_ai reports a missing key as a generic UserError, so check
+        # for it here to give a clear message.
+        is_anthropic = isinstance(model, str) and model.startswith("anthropic:")
+        if is_anthropic and not os.environ.get("ANTHROPIC_API_KEY"):
+            raise ChatError(
+                "No Anthropic API key found."
+                " Set ANTHROPIC_API_KEY in .env or your shell."
+            )
         try:
-            # Resolving the model now means a missing API key fails at
+            # Resolving the model now means setup problems fail at
             # startup, not on the first message.
             self._model = infer_model(model)
         except UserError as e:
@@ -75,8 +123,16 @@ class Chat:
             # unanswered message.
             del self._history[turn_start:]
             if isinstance(e, ModelAPIError):
-                raise ChatError(f"{type(e).__name__}: {e}") from e
+                raise ChatError(_friendly(e)) from e
             raise
+
+
+def _friendly(error: ModelAPIError) -> str:
+    """A message for the user about a failed model request."""
+    for error_type, message in _FRIENDLY_ERRORS:
+        if isinstance(error, error_type):
+            return message
+    return f"The model request failed: {error}"
 
 
 def _text_in(event: ModelResponseStreamEvent) -> str | None:

@@ -1,5 +1,13 @@
 import pytest
-from pydantic_ai.exceptions import ModelAPIError
+from pydantic_ai.exceptions import (
+    ModelAPIError,
+    ModelAuthenticationError,
+    ModelConnectionError,
+    ModelContextWindowExceededError,
+    ModelOverloadedError,
+    ModelQuotaExceededError,
+    ModelRateLimitError,
+)
 from pydantic_ai.messages import ModelResponse
 from pydantic_ai.models.function import FunctionModel
 
@@ -59,7 +67,7 @@ def test_failed_turn_is_dropped_from_history():
 def test_missing_api_key_fails_at_startup(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
-    with pytest.raises(ChatError, match="ANTHROPIC_API_KEY"):
+    with pytest.raises(ChatError, match="No Anthropic API key found"):
         Chat("anthropic:claude-sonnet-5-5")
 
 
@@ -76,7 +84,7 @@ def test_api_error_becomes_chat_error_and_drops_the_turn():
 
     chat = Chat(FunctionModel(stream_function=fails_once))
 
-    with pytest.raises(ChatError, match="Connection error"):
+    with pytest.raises(ChatError, match="request failed: Connection error"):
         list(chat.send("first"))
 
     assert "".join(chat.send("again")) == "ok"
@@ -102,3 +110,25 @@ def test_interrupted_reply_keeps_what_was_shown():
     assert isinstance(partial, ModelResponse)
     assert partial.state == "interrupted"
     assert partial.text == "Once upon "
+
+
+@pytest.mark.parametrize(
+    ("error_type", "message"),
+    [
+        (ModelAuthenticationError, "rejected the API key"),
+        (ModelQuotaExceededError, "out of credits"),
+        (ModelRateLimitError, "Rate limited"),
+        (ModelOverloadedError, "temporarily unavailable"),
+        (ModelConnectionError, "Couldn't reach Anthropic"),
+        (ModelContextWindowExceededError, "conversation is too long"),
+    ],
+)
+def test_api_errors_get_friendly_messages(error_type, message):
+    async def fails(messages, info):
+        raise error_type(model_name="fake", message="raw provider text")
+        yield  # makes this an async generator
+
+    chat = Chat(FunctionModel(stream_function=fails))
+
+    with pytest.raises(ChatError, match=message):
+        list(chat.send("hi"))
