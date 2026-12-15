@@ -5,9 +5,9 @@ career (projects, roles, education, skills) from the documents and notes you
 give it, and later uses that knowledge base to tailor resumes to job
 descriptions.
 
-> **Status: early design.** There is no runnable code yet. The design is in
-> [DESIGN.md](DESIGN.md), and the first slice (a terminal chat, then a first
-> ingest) is being built now.
+> **Status: early.** The terminal chat works: `folio` holds an ongoing,
+> streamed conversation with Claude. It doesn't build a knowledge base yet;
+> a first ingest is next. The design is in [DESIGN.md](DESIGN.md).
 
 ## Why
 
@@ -42,6 +42,34 @@ code where it can, and measures them with evals where it can't.
   claims, near-duplicates) measure whether the agent follows the rules, and
   track quality, cost and latency across models and providers.
 
+## Run it
+
+You need [uv](https://docs.astral.sh/uv/) and an Anthropic API key.
+
+```sh
+git clone https://github.com/jeffreylim24/Folio.git
+cd Folio
+uv sync
+cp .env.example .env    # then put your key after ANTHROPIC_API_KEY=
+uv run folio
+```
+
+uv installs the right Python version if you don't have it. Folio reads the
+key from `.env` in the repo, or from `ANTHROPIC_API_KEY` in your shell if it's
+set there.
+
+| Key | Does |
+| --- | --- |
+| Enter | Send |
+| `\` then Enter, Ctrl+J, or Esc then Enter | New line |
+| Ctrl-C | Stop the reply, or clear what you're typing |
+| Ctrl-D | Quit |
+
+Shift+Enter sends the same signal as Enter in most terminals. To use it for
+a new line, set your terminal to send Esc then Enter for Shift+Enter (in VS
+Code, a keybinding for `workbench.action.terminal.sendSequence` with text
+`\u001b\r`).
+
 ## Privacy
 
 Your knowledge base stays on your machine as plain files in a local git
@@ -58,7 +86,7 @@ others planned and compared using the same eval harness.
 
 ## Roadmap
 
-1. Terminal chat with streamed replies
+1. Terminal chat with streamed replies (done)
 2. A first ingest into an empty knowledge base
 3. Duplicates, conflicts, changes over time and batched questions
 4. PDF and .docx input, gap questions, edit detection
