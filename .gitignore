@@ -8,6 +8,10 @@ dist/
 # Tool caches
 .pytest_cache/
 .ruff_cache/
+.coverage
+# crapper, dryer and mutator output
+.metrics/
+target/
 
 # Secrets: API keys come from the environment, never from committed files
 .env

@@ -6,8 +6,9 @@ give it, and later uses that knowledge base to tailor resumes to job
 descriptions.
 
 > **Status: early.** The terminal chat works: `folio` holds an ongoing,
-> streamed conversation with Claude. It doesn't build a knowledge base yet;
-> a first ingest is next. The design is in [DESIGN.md](DESIGN.md).
+> streamed conversation with Claude, and finds or creates the folder for
+> your knowledge base. It doesn't fill it yet; a first ingest is next. The
+> design is in [DESIGN.md](DESIGN.md).
 
 ## Why
 
@@ -57,6 +58,13 @@ uv run folio
 uv installs the right Python version if you don't have it. Folio reads the
 key from `.env` in the repo, or from `ANTHROPIC_API_KEY` in your shell if it's
 set there.
+
+On first run, folio asks to create its folder at `~/Folio`, with the
+knowledge base in `~/Folio/kb` (the folder you open in Obsidian). To put it
+somewhere else, set `FOLIO_PARENT` in `.env` or your shell (the shell wins)
+to an absolute path or one starting with `~`: `FOLIO_PARENT=~/Documents`
+gives `~/Documents/Folio`. If a `Folio` folder is already there and Folio
+didn't create it, folio refuses to use it rather than write into it.
 
 | Key | Does |
 | --- | --- |
