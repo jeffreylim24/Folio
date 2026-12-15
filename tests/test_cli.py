@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 from folio.cli import setup_kb
@@ -133,3 +135,44 @@ def test_folder_that_is_not_folio_is_refused(monkeypatch, home):
 
     assert "FOLIO_PARENT" in excinfo.value.code
     assert folio_state(home) == FolioState.NOT_FOLIO
+
+
+def file_in_the_way(tmp_path):
+    """A FOLIO_PARENT that is a file, so Folio/ can't be made inside it."""
+    parent = tmp_path / "notes.txt"
+    parent.write_text("")
+    return parent
+
+
+def read_only_folder(tmp_path):
+    """A FOLIO_PARENT folder nobody can write into."""
+    parent = tmp_path / "locked"
+    parent.mkdir(mode=0o500)
+    return parent
+
+
+@pytest.mark.parametrize(
+    "make_parent",
+    [
+        file_in_the_way,
+        pytest.param(
+            read_only_folder,
+            marks=pytest.mark.skipif(
+                os.geteuid() == 0, reason="root can write anywhere"
+            ),
+        ),
+    ],
+)
+def test_folder_that_cannot_be_created_exits_with_a_message(
+    monkeypatch, tmp_path, make_parent
+):
+    parent = make_parent(tmp_path)
+    monkeypatch.setenv("FOLIO_PARENT", str(parent))
+    answer(monkeypatch, "y")
+
+    with pytest.raises(SystemExit) as excinfo:
+        setup_kb()
+
+    assert str(parent / "Folio") in excinfo.value.code
+    assert "FOLIO_PARENT" in excinfo.value.code
+    assert not (parent / "Folio").exists()
