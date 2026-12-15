@@ -203,3 +203,40 @@ def test_unknown_user_in_folio_parent_is_refused(monkeypatch):
 
     assert "FOLIO_PARENT" in excinfo.value.code
     assert "~no-such-user-for-folio" in excinfo.value.code
+
+
+def unsearchable_parent(tmp_path):
+    """A FOLIO_PARENT folio can't look into: Folio/ is inside it, but the
+    parent has no permissions. Returns (parent, folder to unlock after)."""
+    parent = tmp_path / "locked"
+    create_folio(parent / "Folio")
+    parent.chmod(0o000)
+    return parent, parent
+
+
+def unreadable_kb(tmp_path):
+    """A real Folio folder whose kb/ folio can't look into."""
+    create_folio(tmp_path / "Folio")
+    kb = tmp_path / "Folio" / "kb"
+    kb.chmod(0o000)
+    return tmp_path, kb
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read anywhere")
+@pytest.mark.parametrize("lock", [unsearchable_parent, unreadable_kb])
+def test_folder_that_cannot_be_looked_in_exits_with_a_message(
+    monkeypatch, tmp_path, lock
+):
+    parent, locked = lock(tmp_path)
+    monkeypatch.setenv("FOLIO_PARENT", str(parent))
+    no_prompt(monkeypatch)
+
+    try:
+        with pytest.raises(SystemExit) as excinfo:
+            setup_kb()
+    finally:
+        locked.chmod(0o755)
+
+    assert str(parent / "Folio") in excinfo.value.code
+    assert "FOLIO_PARENT" in excinfo.value.code
+    assert folio_state(parent / "Folio") == FolioState.READY
