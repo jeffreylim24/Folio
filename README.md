@@ -8,7 +8,7 @@ descriptions.
 > **Status: early.** The terminal chat works: `folio` holds an ongoing,
 > streamed conversation with Claude, and finds or creates the folder for
 > your knowledge base. It doesn't fill it yet; a first ingest is next. The
-> design is in [DESIGN.md](DESIGN.md).
+> design is in [docs/design.md](docs/design.md).
 
 ## Why
 
@@ -95,12 +95,13 @@ others planned and compared using the same eval harness.
 ## Roadmap
 
 1. Terminal chat with streamed replies (done)
-2. A first ingest into an empty knowledge base
+2. A first ingest into an empty knowledge base (in progress)
 3. Duplicates, conflicts, changes over time and batched questions
 4. PDF and .docx input, gap questions, edit detection
 5. Eval harness: personas, fixtures and scorers
 6. Model and provider comparisons, and a calibrated LLM judge
 7. Resume tailoring, knowledge-base tidying, resume review, job-fit scoring
 
-Everything past the current slice is provisional. See
-[DESIGN.md](DESIGN.md) for details.
+Everything past the current slice is provisional. Progress is tracked in
+[docs/roadmap.md](docs/roadmap.md), and the design is in
+[docs/design.md](docs/design.md).

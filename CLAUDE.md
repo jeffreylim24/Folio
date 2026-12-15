@@ -3,7 +3,8 @@
 A local-first agent that builds and maintains a knowledge base (KB) of my
 projects, roles, education and skills from documents and notes I give it,
 and later uses it to tailor resumes. The eval harness is a first-class part
-of the project. See DESIGN.md for the design and slice order.
+of the project. See docs/design.md for the design and docs/roadmap.md for
+the slices and where we are.
 
 ## How we work
 
@@ -11,9 +12,11 @@ of the project. See DESIGN.md for the design and slice order.
 - I write as much of the code as possible. Default to guiding: explain,
   point me in a direction, review my code. Write code only when I ask, in
   small pieces with a stated purpose.
-- Build what's needed when it's needed. DESIGN.md is a starting point for
-  anything past the current slice, not a plan to execute; revisit it when
-  we get there instead of building ahead.
+- Build what's needed when it's needed. docs/design.md is a starting point
+  for anything past the current slice, not a plan to execute; revisit it
+  when we get there instead of building ahead.
+- docs/roadmap.md tracks progress. When a step lands on main, tick it
+  there and note anything deferred to a later step.
 - One branch per feature or slice of work, even when it spans several
   sessions. Each session starts with a short brainstorm: what we'll
   accomplish, what's needed, and how.

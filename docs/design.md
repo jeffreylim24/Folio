@@ -1,8 +1,9 @@
 # Folio design
 
-Status: agreed 2026-12-14. Slices 1 and 2 are settled. Everything after
-them is a starting point to revisit when we get there, not a plan to
-execute.
+Status: agreed 2026-12-14. What Folio is, how it works and why. For
+what's built and what comes next, see [roadmap.md](roadmap.md). Anything
+not built yet is a starting point to revisit when its slice comes up, not
+a plan to execute.
 
 ## 1. What Folio is and why
 
@@ -34,7 +35,7 @@ Non-goals (for now)
   bring-your-own-key. A hosted "my key plus a subscription" option would
   need a server that sees user content, so it's out of scope.
 - An Obsidian panel or my own desktop app. Decided later, after using the
-  terminal (see §10).
+  terminal (see the roadmap, slice 4).
 
 Anti-goals (failure even if it technically works)
 - Changes too large for me to review, so I lose track of the code.
@@ -171,38 +172,3 @@ vs latency per model and provider; KB vs single-resume coverage; the
 retrieval crossover point; real failures turned into fixtures. Every claim
 names its fixture set and size, synthetic numbers are labelled synthetic,
 and nothing is rounded up.
-
-## 10. Slices
-
-Slice 1: terminal chat (settled)
-1. Project skeleton (uv, pytest, ruff); `folio` starts a chat prompt.
-2. Real streaming chat with Sonnet through Pydantic AI: a plain chatbot.
-Done when: I run `folio`, type messages, and get streamed replies from
-Sonnet in an ongoing conversation.
-
-Slice 2: a first ingest (settled)
-1. Pydantic models for Entity, Fact and Source, with YAML save/load
-   (round-trip test).
-2. Render an entity to markdown in the KB folder.
-3. Tool loop with the read tools.
-4. Staged `create_entity` and `add_fact`, with the quote check.
-5. Changeset view: accept/reject, write YAML, render pages.
-Done when: I paste my resume's text, review the proposed facts with their
-quotes, accept, and browse the result in Obsidian.
-
-Each slice gets its own feature branch, named for what it delivers.
-
-Later slices (provisional)
-3. Ingest a second document properly: `find_similar`, the single-value
-   rules, `flag_conflict`, `record_change`, `ask_user` with batched
-   questions, committing the KB repo on accept.
-4. Ingest parity with my current `ingest-resume` skill: PDF and .docx input,
-   the interview style for typed facts, open questions about gaps, edit
-   detection. Check-in: is the terminal still working for me, or is it time
-   for a panel or my own app?
-5. Evals: choose the runner, first persona, 3–5 fixtures, deterministic
-   scorers, capturing real failures.
-6. Model comparison (Opus/Sonnet/Haiku), then a provider comparison
-   (e.g. OpenAI, Gemini, a local model through Ollama); LLM judge plus
-   calibration.
-7. Then: tailoring, tidying the KB, resume review, job-fit scoring.
