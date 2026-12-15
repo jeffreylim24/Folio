@@ -61,7 +61,8 @@ set there.
 
 On first run, folio asks to create its folder at `~/Folio`, with the
 knowledge base in `~/Folio/kb` (the folder you open in Obsidian). To put it
-somewhere else, set `FOLIO_PARENT` in `.env`: `FOLIO_PARENT=~/Documents`
+somewhere else, set `FOLIO_PARENT` in `.env` or your shell (the shell wins)
+to an absolute path or one starting with `~`: `FOLIO_PARENT=~/Documents`
 gives `~/Documents/Folio`. If a `Folio` folder is already there and Folio
 didn't create it, folio refuses to use it rather than write into it.
 
