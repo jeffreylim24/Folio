@@ -122,6 +122,7 @@ def test_empty_folder_is_refused(monkeypatch, home):
         setup_kb()
 
     assert "FOLIO_PARENT" in excinfo.value.code
+    assert "in .env or your shell" in excinfo.value.code
     assert list(home.iterdir()) == []
 
 
@@ -134,6 +135,7 @@ def test_folder_that_is_not_folio_is_refused(monkeypatch, home):
         setup_kb()
 
     assert "FOLIO_PARENT" in excinfo.value.code
+    assert "in .env or your shell" in excinfo.value.code
     assert folio_state(home) == FolioState.NOT_FOLIO
 
 
@@ -175,6 +177,7 @@ def test_folder_that_cannot_be_created_exits_with_a_message(
 
     assert str(parent / "Folio") in excinfo.value.code
     assert "FOLIO_PARENT" in excinfo.value.code
+    assert "in .env or your shell" in excinfo.value.code
     assert not (parent / "Folio").exists()
 
 
