@@ -38,6 +38,13 @@ def test_relative_folio_parent_is_refused(monkeypatch, parent):
         folio_home()
 
 
+def test_unknown_user_in_folio_parent_is_refused(monkeypatch):
+    monkeypatch.setenv("FOLIO_PARENT", "~no-such-user-for-folio/Documents")
+
+    with pytest.raises(ValueError, match="FOLIO_PARENT"):
+        folio_home()
+
+
 def test_kb_is_inside_folio(monkeypatch, tmp_path):
     monkeypatch.setenv("FOLIO_PARENT", str(tmp_path))
 

@@ -189,3 +189,14 @@ def test_relative_folio_parent_is_refused(monkeypatch, tmp_path):
     assert "FOLIO_PARENT" in excinfo.value.code
     assert "Documents" in excinfo.value.code
     assert list(tmp_path.iterdir()) == []
+
+
+def test_unknown_user_in_folio_parent_is_refused(monkeypatch):
+    monkeypatch.setenv("FOLIO_PARENT", "~no-such-user-for-folio")
+    no_prompt(monkeypatch)
+
+    with pytest.raises(SystemExit) as excinfo:
+        setup_kb()
+
+    assert "FOLIO_PARENT" in excinfo.value.code
+    assert "~no-such-user-for-folio" in excinfo.value.code
