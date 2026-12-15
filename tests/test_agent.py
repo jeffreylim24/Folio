@@ -203,3 +203,24 @@ def test_ctrl_c_before_any_text_drops_the_turn():
     list(chat.send("again"))
 
     assert message_counts == [1, 1]  # nothing of "first" was kept
+
+
+def test_ctrl_c_after_only_whitespace_drops_the_turn():
+    message_counts = []
+
+    async def stream(messages, info):
+        message_counts.append(len(messages))
+        if len(message_counts) == 1:
+            yield "\n\n"
+            raise KeyboardInterrupt
+        yield "ok"
+
+    chat = Chat(FunctionModel(stream_function=stream))
+
+    with pytest.raises(KeyboardInterrupt):
+        list(chat.send("first"))
+    list(chat.send("again"))
+
+    # Anthropic rejects a whitespace-only message (400), so keeping it
+    # would fail every later turn.
+    assert message_counts == [1, 1]

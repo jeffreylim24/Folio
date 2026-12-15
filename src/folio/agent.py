@@ -110,10 +110,12 @@ class Chat:
         except (KeyboardInterrupt, GeneratorExit):
             # Keep what the user saw, so a follow-up like "make it shorter"
             # makes sense. The stream is closed, so build the response from
-            # the chunks.
-            if shown:
+            # the chunks. Whitespace alone is dropped: Anthropic rejects a
+            # whitespace-only message, which would fail every later turn.
+            shown_text = "".join(shown)
+            if shown_text.strip():
                 partial = ModelResponse(
-                    parts=[TextPart("".join(shown))], state="interrupted"
+                    parts=[TextPart(shown_text)], state="interrupted"
                 )
                 self._history += [request, partial]
             raise
