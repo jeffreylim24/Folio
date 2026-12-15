@@ -23,8 +23,15 @@ class FolioState(Enum):
 
 
 def folio_home() -> Path:
-    """The Folio folder, inside $FOLIO_PARENT, or ~ when unset or empty."""
-    parent = Path(os.environ.get("FOLIO_PARENT") or "~").expanduser()
+    """The Folio folder, inside $FOLIO_PARENT, or ~ when unset or empty.
+    Raises ValueError if FOLIO_PARENT is a relative path: .env is found
+    from any folder, so it would mean a different place in each one."""
+    value = os.environ.get("FOLIO_PARENT") or "~"
+    parent = Path(value).expanduser()
+    if not parent.is_absolute():
+        raise ValueError(
+            f"FOLIO_PARENT must be an absolute path or start with ~, not {value!r}"
+        )
     return parent / FOLIO_DIR
 
 

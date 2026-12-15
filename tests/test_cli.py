@@ -176,3 +176,16 @@ def test_folder_that_cannot_be_created_exits_with_a_message(
     assert str(parent / "Folio") in excinfo.value.code
     assert "FOLIO_PARENT" in excinfo.value.code
     assert not (parent / "Folio").exists()
+
+
+def test_relative_folio_parent_is_refused(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("FOLIO_PARENT", "Documents")
+    no_prompt(monkeypatch)
+
+    with pytest.raises(SystemExit) as excinfo:
+        setup_kb()
+
+    assert "FOLIO_PARENT" in excinfo.value.code
+    assert "Documents" in excinfo.value.code
+    assert list(tmp_path.iterdir()) == []

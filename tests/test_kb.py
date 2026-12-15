@@ -30,6 +30,14 @@ def test_empty_folio_parent_counts_as_unset(monkeypatch, tmp_path):
     assert folio_home() == tmp_path / "Folio"
 
 
+@pytest.mark.parametrize("parent", ["Documents", ".", "../elsewhere"])
+def test_relative_folio_parent_is_refused(monkeypatch, parent):
+    monkeypatch.setenv("FOLIO_PARENT", parent)
+
+    with pytest.raises(ValueError, match="FOLIO_PARENT"):
+        folio_home()
+
+
 def test_kb_is_inside_folio(monkeypatch, tmp_path):
     monkeypatch.setenv("FOLIO_PARENT", str(tmp_path))
 

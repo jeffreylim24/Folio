@@ -31,8 +31,11 @@ def confirm(question: str) -> bool:
 def setup_kb() -> Path:
     """Find the Folio folder and the KB inside it, creating them if the
     user agrees. Exits if they decline, if the folder is not Folio's, or
-    if it can't be created there."""
-    home = folio_home()
+    if it can't be created there, or if FOLIO_PARENT is unusable."""
+    try:
+        home = folio_home()
+    except ValueError as e:
+        sys.exit(f"folio: {e}.")
     match folio_state(home):
         case FolioState.READY:
             pass
