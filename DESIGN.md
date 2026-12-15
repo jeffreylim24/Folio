@@ -87,6 +87,9 @@ eval runner  ──┼──> core (agent loop, tools, KB store, renderer)
   experience/ projects/ education/ awards/ ...   generated .md pages
 ```
 
+- `<kb>` is `$FOLIO_PARENT/Folio/kb` (default `~/Folio/kb`). Folio creates
+  it only where nothing exists; an existing `Folio/` without `kb/.folio/`
+  is refused, never adopted.
 - Entity YAML: id, type, title, aliases, facts, links. Each fact: id,
   field, value, source {label, quote}, plus `as_of` for dated history.
 - Values are always strings, kept exactly as I gave them (no date
