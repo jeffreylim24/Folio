@@ -45,6 +45,32 @@ def test_each_request_carries_the_earlier_turns():
     assert message_counts == [1, 3]
 
 
+def test_reply_left_open_does_not_corrupt_later_turns():
+    requests = []
+
+    async def stream(messages, info):
+        requests.append(
+            [
+                m.text if isinstance(m, ModelResponse) else m.parts[0].content
+                for m in messages
+            ]
+        )
+        yield "reply"
+
+    chat = Chat(FunctionModel(stream_function=stream))
+
+    first = chat.send("one")
+    next(first)  # "one" is mid-reply
+    "".join(chat.send("two"))
+    first.close()
+    list(chat.send("three"))
+
+    # "two" went out without the unanswered "one" in front of it...
+    assert requests[1] == ["two"]
+    # ...and closing "one" later did not wipe out the "two" turn.
+    assert requests[-1][:2] == ["two", "reply"]
+
+
 def test_failed_turn_is_dropped_from_history():
     calls = 0
 

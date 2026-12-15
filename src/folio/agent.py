@@ -90,41 +90,36 @@ class Chat:
     def send(self, text: str) -> Iterator[str]:
         """Send a user message and yield the reply as it streams in.
 
-        If the caller interrupts the reply (Ctrl-C, or stops reading),
-        the text already shown stays in the history as an interrupted
-        response. On any other failure the whole turn is dropped.
+        The turn is added to the history only when it ends, so a failed
+        turn is simply never added. If the caller interrupts the reply
+        (Ctrl-C, or stops reading), the text already shown is kept as an
+        interrupted response.
         """
-        turn_start = len(self._history)
-        self._history.append(ModelRequest.user_text_prompt(text))
+        request = ModelRequest.user_text_prompt(text)
         shown: list[str] = []
         try:
-            with model_request_stream_sync(self._model, self._history) as stream:
+            messages = [*self._history, request]
+            with model_request_stream_sync(self._model, messages) as stream:
                 for event in stream:
                     chunk = _text_in(event)
                     if chunk:
                         shown.append(chunk)
                         yield chunk
                 # The response is only readable while the stream is open.
-                self._history.append(stream.response)
+                response = stream.response
         except (KeyboardInterrupt, GeneratorExit):
             # Keep what the user saw, so a follow-up like "make it shorter"
             # makes sense. The stream is closed, so build the response from
             # the chunks.
-            del self._history[turn_start + 1 :]
             if shown:
-                self._history.append(
-                    ModelResponse(parts=[TextPart("".join(shown))], state="interrupted")
+                partial = ModelResponse(
+                    parts=[TextPart("".join(shown))], state="interrupted"
                 )
-            else:
-                del self._history[turn_start:]
+                self._history += [request, partial]
             raise
-        except BaseException as e:
-            # Drop the whole turn so the history never ends on an
-            # unanswered message.
-            del self._history[turn_start:]
-            if isinstance(e, ModelAPIError):
-                raise ChatError(_friendly(e)) from e
-            raise
+        except ModelAPIError as e:
+            raise ChatError(_friendly(e)) from e
+        self._history += [request, response]
 
 
 def _friendly(error: ModelAPIError) -> str:
