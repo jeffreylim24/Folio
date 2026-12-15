@@ -1,100 +1,114 @@
 import pytest
 
-from folio.kb import KbState, create_kb, kb_path, kb_state
+from folio.kb import FolioState, create_folio, folio_home, folio_state, kb_path
 
 
-def test_kb_is_inside_folio_home(monkeypatch, tmp_path):
-    monkeypatch.setenv("FOLIO_HOME", str(tmp_path / "Folio"))
+def test_folio_is_inside_folio_parent(monkeypatch, tmp_path):
+    monkeypatch.setenv("FOLIO_PARENT", str(tmp_path))
 
-    assert kb_path() == tmp_path / "Folio" / "kb"
+    assert folio_home() == tmp_path / "Folio"
 
 
-def test_folio_home_defaults_to_folio_in_home_folder(monkeypatch, tmp_path):
+def test_folio_parent_defaults_to_home_folder(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv("FOLIO_HOME", raising=False)
+    monkeypatch.delenv("FOLIO_PARENT", raising=False)
 
-    assert kb_path() == tmp_path / "Folio" / "kb"
+    assert folio_home() == tmp_path / "Folio"
 
 
-def test_tilde_in_folio_home_means_home_folder(monkeypatch, tmp_path):
+def test_tilde_in_folio_parent_means_home_folder(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("FOLIO_HOME", "~/Documents/Folio")
+    monkeypatch.setenv("FOLIO_PARENT", "~/Documents")
 
-    assert kb_path() == tmp_path / "Documents" / "Folio" / "kb"
+    assert folio_home() == tmp_path / "Documents" / "Folio"
 
 
-def test_empty_folio_home_counts_as_unset(monkeypatch, tmp_path):
+def test_empty_folio_parent_counts_as_unset(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("FOLIO_HOME", "")
+    monkeypatch.setenv("FOLIO_PARENT", "")
+
+    assert folio_home() == tmp_path / "Folio"
+
+
+def test_kb_is_inside_folio(monkeypatch, tmp_path):
+    monkeypatch.setenv("FOLIO_PARENT", str(tmp_path))
 
     assert kb_path() == tmp_path / "Folio" / "kb"
 
 
 def test_nothing_at_the_path_is_missing(tmp_path):
-    assert kb_state(tmp_path / "kb") == KbState.MISSING
+    assert folio_state(tmp_path / "Folio") == FolioState.MISSING
 
 
-def test_folder_with_no_entries_is_empty(tmp_path):
-    kb = tmp_path / "kb"
-    kb.mkdir()
+def test_folder_with_marked_kb_is_ready(tmp_path):
+    home = tmp_path / "Folio"
+    (home / "kb" / ".folio").mkdir(parents=True)
 
-    assert kb_state(kb) == KbState.EMPTY
-
-
-def test_folder_with_marker_is_ready(tmp_path):
-    kb = tmp_path / "kb"
-    (kb / ".folio").mkdir(parents=True)
-
-    assert kb_state(kb) == KbState.READY
+    assert folio_state(home) == FolioState.READY
 
 
-def test_folder_with_content_but_no_marker_is_not_a_kb(tmp_path):
-    kb = tmp_path / "kb"
-    kb.mkdir()
-    (kb / "notes.md").write_text("")
+def test_empty_folder_is_not_folio(tmp_path):
+    home = tmp_path / "Folio"
+    home.mkdir()
 
-    assert kb_state(kb) == KbState.NOT_A_KB
+    assert folio_state(home) == FolioState.NOT_FOLIO
 
 
-def test_file_at_the_path_is_not_a_kb(tmp_path):
-    kb = tmp_path / "kb"
-    kb.write_text("")
+def test_folder_without_kb_is_not_folio(tmp_path):
+    home = tmp_path / "Folio"
+    home.mkdir()
+    (home / "notes.md").write_text("")
 
-    assert kb_state(kb) == KbState.NOT_A_KB
+    assert folio_state(home) == FolioState.NOT_FOLIO
+
+
+def test_kb_without_marker_is_not_folio(tmp_path):
+    home = tmp_path / "Folio"
+    (home / "kb").mkdir(parents=True)
+
+    assert folio_state(home) == FolioState.NOT_FOLIO
+
+
+def test_file_at_the_path_is_not_folio(tmp_path):
+    home = tmp_path / "Folio"
+    home.write_text("")
+
+    assert folio_state(home) == FolioState.NOT_FOLIO
 
 
 def test_create_makes_missing_parents(tmp_path):
-    kb = tmp_path / "a" / "b" / "kb"
+    home = tmp_path / "a" / "b" / "Folio"
 
-    create_kb(kb)
+    create_folio(home)
 
-    assert kb_state(kb) == KbState.READY
-
-
-def test_create_adopts_an_empty_folder(tmp_path):
-    kb = tmp_path / "kb"
-    kb.mkdir()
-
-    create_kb(kb)
-
-    assert kb_state(kb) == KbState.READY
+    assert folio_state(home) == FolioState.READY
 
 
-def test_create_twice_leaves_the_kb_ready(tmp_path):
-    kb = tmp_path / "kb"
+def test_create_twice_leaves_folio_ready(tmp_path):
+    home = tmp_path / "Folio"
 
-    create_kb(kb)
-    create_kb(kb)
+    create_folio(home)
+    create_folio(home)
 
-    assert kb_state(kb) == KbState.READY
+    assert folio_state(home) == FolioState.READY
 
 
-def test_create_refuses_a_folder_that_is_not_a_kb(tmp_path):
-    kb = tmp_path / "kb"
-    kb.mkdir()
-    (kb / "notes.md").write_text("")
+def test_create_refuses_an_empty_folder(tmp_path):
+    home = tmp_path / "Folio"
+    home.mkdir()
 
     with pytest.raises(ValueError):
-        create_kb(kb)
+        create_folio(home)
 
-    assert kb_state(kb) == KbState.NOT_A_KB
+    assert list(home.iterdir()) == []
+
+
+def test_create_refuses_a_folder_that_is_not_folio(tmp_path):
+    home = tmp_path / "Folio"
+    home.mkdir()
+    (home / "notes.md").write_text("")
+
+    with pytest.raises(ValueError):
+        create_folio(home)
+
+    assert folio_state(home) == FolioState.NOT_FOLIO

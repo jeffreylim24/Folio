@@ -1,48 +1,52 @@
-"""Where Folio keeps its knowledge base (KB)."""
+"""Where Folio keeps its knowledge base (KB).
+
+$FOLIO_PARENT      default ~
+  Folio/           the Folio folder, what folio checks and creates
+    kb/            the KB
+      .folio/      the marker, and Folio's own data for the KB
+"""
 
 import os
 from enum import Enum
 from pathlib import Path
 
-# A folder is a KB when it holds this folder. It also holds Folio's own
-# data for the KB.
+FOLIO_DIR = "Folio"
+KB_DIR = "kb"
+# A Folio folder is Folio's when its KB holds this folder.
 MARKER = ".folio"
 
 
-class KbState(Enum):
+class FolioState(Enum):
     READY = "ready"
     MISSING = "missing"
-    EMPTY = "empty"
-    NOT_A_KB = "not a KB"
+    NOT_FOLIO = "not Folio's"
 
 
 def folio_home() -> Path:
-    """The Folio folder: $FOLIO_HOME, or ~/Folio when unset or empty."""
-    return Path(os.environ.get("FOLIO_HOME") or "~/Folio").expanduser()
+    """The Folio folder, inside $FOLIO_PARENT, or ~ when unset or empty."""
+    parent = Path(os.environ.get("FOLIO_PARENT") or "~").expanduser()
+    return parent / FOLIO_DIR
 
 
 def kb_path() -> Path:
     """The KB folder, always kb/ inside the Folio folder."""
-    return folio_home() / "kb"
+    return folio_home() / KB_DIR
 
 
-def kb_state(path: Path) -> KbState:
-    """What is at the KB path. A file, or a folder with content but no
-    marker, is not a KB."""
-    if not path.exists():
-        return KbState.MISSING
-    if not path.is_dir():
-        return KbState.NOT_A_KB
-    if (path / MARKER).is_dir():
-        return KbState.READY
-    if not any(path.iterdir()):
-        return KbState.EMPTY
-    return KbState.NOT_A_KB
+def folio_state(home: Path) -> FolioState:
+    """What is at the Folio folder's path. Anything there without the
+    marker, an empty folder or a file included, is not Folio's."""
+    if not home.exists():
+        return FolioState.MISSING
+    if (home / KB_DIR / MARKER).is_dir():
+        return FolioState.READY
+    return FolioState.NOT_FOLIO
 
 
-def create_kb(path: Path) -> None:
-    """Make path a KB, creating it and its parents if missing. Raises
-    ValueError rather than write into a folder Folio does not own."""
-    if kb_state(path) == KbState.NOT_A_KB:
-        raise ValueError(f"{path} exists and is not a Folio knowledge base")
-    (path / MARKER).mkdir(parents=True, exist_ok=True)
+def create_folio(home: Path) -> None:
+    """Create the Folio folder, its KB and the marker, and any missing
+    parents. Does nothing if it is ready. Raises ValueError rather than
+    write into anything else already at the path."""
+    if folio_state(home) == FolioState.NOT_FOLIO:
+        raise ValueError(f"{home} exists and is not a Folio folder")
+    (home / KB_DIR / MARKER).mkdir(parents=True, exist_ok=True)
