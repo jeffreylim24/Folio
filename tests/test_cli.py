@@ -11,25 +11,25 @@ def home(monkeypatch, tmp_path):
     return tmp_path / "Folio"
 
 
-def answer(monkeypatch, reply):
-    """Fake input(): reply to every question, and record the questions."""
+def answer(monkeypatch, *replies):
+    """Fake input(): give each reply in turn, and record the questions.
+    A reply that is an exception (EOFError for Ctrl-D, KeyboardInterrupt
+    for Ctrl-C) is raised instead. Fails the test if asked once too often,
+    so a prompt that keeps asking can't loop forever."""
+    remaining = list(replies)
     questions = []
 
     def fake_input(question=""):
         questions.append(question)
+        if not remaining:
+            raise AssertionError(f"asked again after the last reply: {question!r}")
+        reply = remaining.pop(0)
+        if isinstance(reply, type) and issubclass(reply, BaseException):
+            raise reply
         return reply
 
     monkeypatch.setattr("builtins.input", fake_input)
     return questions
-
-
-def press(monkeypatch, error):
-    """Fake input(): the user presses Ctrl-C or Ctrl-D."""
-
-    def fake_input(question=""):
-        raise error
-
-    monkeypatch.setattr("builtins.input", fake_input)
 
 
 def no_prompt(monkeypatch):
@@ -49,16 +49,17 @@ def test_ready_folio_is_used_without_asking(monkeypatch, capsys, home):
     assert f"Knowledge base: {home / 'kb'}" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("reply", ["", "y", " YES "])
+@pytest.mark.parametrize("reply", ["y", "Y", "yes", "Yes", " YES "])
 def test_missing_folio_is_created_when_user_agrees(monkeypatch, home, reply):
     questions = answer(monkeypatch, reply)
 
     assert setup_kb() == home / "kb"
     assert folio_state(home) == FolioState.READY
     assert str(home) in questions[0]
+    assert "[y/n]" in questions[0]
 
 
-@pytest.mark.parametrize("reply", ["n", "nope"])
+@pytest.mark.parametrize("reply", ["n", "N", "no", "NO"])
 def test_missing_folio_is_not_created_when_user_declines(monkeypatch, home, reply):
     answer(monkeypatch, reply)
 
@@ -71,7 +72,38 @@ def test_missing_folio_is_not_created_when_user_declines(monkeypatch, home, repl
 
 @pytest.mark.parametrize("error", [EOFError, KeyboardInterrupt])
 def test_ctrl_d_or_ctrl_c_at_the_prompt_exits(monkeypatch, home, error):
-    press(monkeypatch, error)
+    answer(monkeypatch, error)
+
+    with pytest.raises(SystemExit) as excinfo:
+        setup_kb()
+
+    assert excinfo.value.code == 0
+    assert folio_state(home) == FolioState.MISSING
+
+
+def test_unclear_answers_are_asked_again_until_yes(monkeypatch, capsys, home):
+    questions = answer(monkeypatch, "", "x", "yess", "y")
+
+    assert setup_kb() == home / "kb"
+    assert folio_state(home) == FolioState.READY
+    assert len(questions) == 4
+    assert capsys.readouterr().out.count("Please answer y or n.") == 3
+
+
+def test_unclear_answer_then_no_exits(monkeypatch, home):
+    questions = answer(monkeypatch, "maybe", "n")
+
+    with pytest.raises(SystemExit) as excinfo:
+        setup_kb()
+
+    assert excinfo.value.code == 0
+    assert folio_state(home) == FolioState.MISSING
+    assert len(questions) == 2
+
+
+@pytest.mark.parametrize("error", [EOFError, KeyboardInterrupt])
+def test_ctrl_d_or_ctrl_c_after_an_unclear_answer_exits(monkeypatch, home, error):
+    answer(monkeypatch, "", error)
 
     with pytest.raises(SystemExit) as excinfo:
         setup_kb()

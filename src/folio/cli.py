@@ -8,16 +8,24 @@ from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
 from folio.agent import Chat, ChatError
 from folio.kb import FolioState, create_folio, folio_home, folio_state, kb_path
 
+YES = ("y", "yes")
+NO = ("n", "no")
+
 
 def confirm(question: str) -> bool:
-    """Ask a yes/no question where Enter means yes. Any other answer than
-    y or yes, Ctrl-C and Ctrl-D all mean no."""
-    try:
-        reply = input(question)
-    except (EOFError, KeyboardInterrupt):
-        print()  # so the shell prompt starts on a new line
-        return False
-    return reply.strip().lower() in ("", "y", "yes")
+    """Ask a yes/no question until the answer is y, yes, n or no (any case,
+    surrounding spaces ignored). Ctrl-C and Ctrl-D mean no."""
+    while True:
+        try:
+            reply = input(f"{question} [y/n] ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()  # so the shell prompt starts on a new line
+            return False
+        if reply in YES:
+            return True
+        if reply in NO:
+            return False
+        print("Please answer y or n.")
 
 
 def setup_kb() -> Path:
@@ -28,7 +36,7 @@ def setup_kb() -> Path:
         case FolioState.READY:
             pass
         case FolioState.MISSING:
-            if not confirm(f"Create Folio at {home}? [Y/n] "):
+            if not confirm(f"Create Folio at {home}?"):
                 sys.exit(0)
             create_folio(home)
         case FolioState.NOT_FOLIO:
