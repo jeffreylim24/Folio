@@ -18,45 +18,57 @@ Sonnet in an ongoing conversation. Met in PR #1 (`feat/terminal-chat`).
 
 ## Slice 2: a first ingest (in progress)
 
+A deliberately simple first pass: chat about my resume, then write
+markdown pages when I say so. CLAUDE.md's ingest rules (YAML source of
+truth, staged changeset, quote checks) are relaxed for this slice and
+come back in slice 3. The KBs it makes are test runs, cleared each time.
+
 - [x] Find or create the KB folder: `$FOLIO_PARENT/Folio/kb`, marked by
       `.folio/`, created only after a yes and never adopted from a folder
       Folio didn't make. PR #2 (`feat/kb-setup`).
-- [ ] Pydantic models for Entity, Fact and Source, with YAML save/load
-      (round-trip test).
-- [ ] Render an entity to markdown in the KB folder.
-- [ ] Tool loop with the read tools.
-- [ ] Staged `create_entity` and `add_fact`, with the quote check.
-- [ ] Changeset view: accept/reject, write YAML, render pages.
+- [ ] Attach files to chat messages: text from .pdf, .docx, .txt and
+      .md; drag a file onto the prompt, or type `@` and tab-complete
+      (`feat/text-extraction`).
+- [ ] Relax CLAUDE.md's ingest rules for this slice (docs, on main).
+- [ ] The `ingest-resume` skill in the system prompt, and the KB path
+      passed into `Chat`.
+- [ ] Tool loop with one tool, `write_page`: writes a .md page inside
+      the KB, only after a y/n in the terminal (`feat/first-ingest`).
 
-Done when: I paste my resume's text, review the proposed facts with their
-quotes, accept, and browse the result in Obsidian.
+Done when: I drag my resume onto the folio prompt, the agent asks me
+questions and shows a draft in chat, and after my yes the pages appear
+in the KB and I browse them in Obsidian.
+
+Decided (2026-12-16):
+- Relax the ingest rules for a first spike, so there's a chat flow to try
+  before the machinery.
+- Files are attached the way Claude Code does it (drag and drop, `@`
+  with completion), not by typing paths. No Finder picker for now.
+- The `ingest-resume` skill isn't in the repo. If it holds personal
+  data, it stays in a gitignored file that folio loads.
 
 Carried into this slice:
 - Tests for `cli.main`, the chat loop (CRAP 80.7), deferred from slice 1
   until the CLI grows.
-- Passing the KB path into `Chat`.
 - Splitting `setup_kb` (CRAP 8.0) if it grows.
-
-Open before starting:
-- Keep CLAUDE.md's ingest rules (typed tools write YAML, staged
-  changeset, quotes checked against the source), or relax them for a
-  first spike where tools write pages directly? Relaxing needs a
-  CLAUDE.md change.
-- The old `ingest-resume` skill isn't in the repo. If the prompt is built
-  from it, a committed copy can't contain personal data.
 
 ## Later slices (provisional)
 
-3. Ingest a second document properly: `find_similar`, the single-value
+3. The structured KB, deferred from slice 2: Pydantic models for Entity,
+   Fact and Source with YAML save/load; pages rendered from YAML, with
+   the hash check against hand edits; read tools; staged `create_entity`
+   and `add_fact` with the quote check; a changeset view to accept or
+   reject. CLAUDE.md's ingest rules apply again.
+4. Ingest a second document properly: `find_similar`, the single-value
    rules, `flag_conflict`, `record_change`, `ask_user` with batched
    questions, committing the KB repo on accept.
-4. Ingest parity with my current `ingest-resume` skill: PDF and .docx
-   input, the interview style for typed facts, open questions about gaps,
-   edit detection. Check-in: is the terminal still working for me, or is
-   it time for a panel or my own app?
-5. Evals: choose the runner, first persona, 3–5 fixtures, deterministic
+5. Ingest parity with my current `ingest-resume` skill: the interview
+   style for typed facts, open questions about gaps, edit detection.
+   Check-in: is the terminal still working for me, or is it time for a
+   panel or my own app?
+6. Evals: choose the runner, first persona, 3–5 fixtures, deterministic
    scorers, capturing real failures.
-6. Model comparison (Opus/Sonnet/Haiku), then a provider comparison
+7. Model comparison (Opus/Sonnet/Haiku), then a provider comparison
    (e.g. OpenAI, Gemini, a local model through Ollama); LLM judge plus
    calibration.
-7. Then: tailoring, tidying the KB, resume review, job-fit scoring.
+8. Then: tailoring, tidying the KB, resume review, job-fit scoring.

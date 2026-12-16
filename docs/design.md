@@ -35,7 +35,7 @@ Non-goals (for now)
   bring-your-own-key. A hosted "my key plus a subscription" option would
   need a server that sees user content, so it's out of scope.
 - An Obsidian panel or my own desktop app. Decided later, after using the
-  terminal (see the roadmap, slice 4).
+  terminal (see the roadmap, slice 5).
 
 Anti-goals (failure even if it technically works)
 - Changes too large for me to review, so I lose track of the code.
