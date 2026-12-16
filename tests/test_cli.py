@@ -2,8 +2,18 @@ import os
 
 import pytest
 
-from folio.cli import setup_kb
+from folio.agent import ChatError
+from folio.cli import (
+    Invalid,
+    Read,
+    Say,
+    hold_files,
+    parse_line,
+    send_message,
+    setup_kb,
+)
 from folio.kb import FolioState, create_folio, folio_state
+from folio.sources import Attachment, with_files
 
 
 @pytest.fixture
@@ -240,3 +250,160 @@ def test_folder_that_cannot_be_looked_in_exits_with_a_message(
     assert str(parent / "Folio") in excinfo.value.code
     assert "FOLIO_PARENT" in excinfo.value.code
     assert folio_state(parent / "Folio") == FolioState.READY
+
+
+# parse_line: what a line typed at the chat prompt means.
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "what stands out to you?",
+        "and/or, @ me if it's unclear",  # chat is never scanned for paths
+    ],
+)
+def test_ordinary_text_is_said_unchanged(line):
+    assert parse_line(line) == Say(line)
+
+
+def test_read_holds_the_rest_of_the_line():
+    assert parse_line("/read ~/a.pdf") == Read("~/a.pdf")
+
+
+def test_read_keeps_escapes_and_several_paths_as_typed():
+    rest = r"/x/My\ CV.pdf '/y/b c.txt'"
+
+    assert parse_line(f"/read {rest}") == Read(rest)
+
+
+def test_leading_spaces_before_a_command_are_ignored():
+    assert parse_line("  /read ~/a.pdf") == Read("~/a.pdf")
+
+
+@pytest.mark.parametrize("line", ["/read", "/read   ", "/read\n"])
+def test_read_without_a_path_is_invalid(line):
+    result = parse_line(line)
+
+    assert isinstance(result, Invalid)
+    assert "/read <path>" in result.message
+
+
+@pytest.mark.parametrize(
+    ("line", "word"),
+    [
+        ("/raed ~/a.pdf", "/raed"),
+        ("/reading ~/a.pdf", "/reading"),
+        ("/READ ~/a.pdf", "/READ"),
+        ("/", "/"),
+    ],
+)
+def test_unknown_command_is_invalid_and_named(line, word):
+    result = parse_line(line)
+
+    assert isinstance(result, Invalid)
+    assert f"unknown command {word};" in result.message
+    assert "/read <path>" in result.message
+
+
+def test_dragged_path_without_read_is_not_sent_as_chat():
+    result = parse_line("/Users/me/cv.pdf what do you think?")
+
+    assert isinstance(result, Invalid)
+    assert "unknown command /Users/me/cv.pdf;" in result.message
+
+
+# hold_files: what /read does with the files it names.
+
+
+def test_hold_files_holds_each_file_and_says_so(capsys, tmp_path):
+    (tmp_path / "a.txt").write_text("x" * 1234)
+    (tmp_path / "b.md").write_text("hi")
+    waiting = [Attachment("earlier.txt", "kept")]
+
+    hold_files(f"{tmp_path / 'a.txt'} {tmp_path / 'b.md'}", waiting)
+
+    assert waiting == [
+        Attachment("earlier.txt", "kept"),
+        Attachment("a.txt", "x" * 1234),
+        Attachment("b.md", "hi"),
+    ]
+    assert capsys.readouterr().out == (
+        "Read a.txt (1,234 characters).\n"
+        "Read b.md (2 characters).\n"
+        "Waiting for your next message: earlier.txt, a.txt, b.md\n"
+    )
+
+
+def test_hold_files_shows_the_error_and_holds_nothing(capsys, tmp_path):
+    (tmp_path / "a.txt").write_text("fine")
+    waiting = [Attachment("earlier.txt", "kept")]
+
+    hold_files(f"{tmp_path / 'a.txt'} {tmp_path / 'missing.pdf'}", waiting)
+
+    assert waiting == [Attachment("earlier.txt", "kept")]
+    out = capsys.readouterr().out
+    assert out.startswith("[error] No file at ")
+    assert "missing.pdf" in out
+    assert "Read a.txt" not in out
+    assert out.endswith("\nWaiting for your next message: earlier.txt\n")
+
+
+def test_hold_files_shows_no_list_when_nothing_waits(capsys, tmp_path):
+    waiting = []
+
+    hold_files(str(tmp_path / "missing.pdf"), waiting)
+
+    assert waiting == []
+    assert "Waiting" not in capsys.readouterr().out
+
+
+# send_message: one chat turn, with the files waiting from /read.
+
+
+class FakeChat:
+    """Stands in for Chat: records what was sent, then yields each reply
+    chunk in turn. A chunk that is an exception is raised instead."""
+
+    def __init__(self, *chunks):
+        self.chunks = chunks
+        self.sent = []
+
+    def send(self, text):
+        self.sent.append(text)
+        for chunk in self.chunks:
+            if isinstance(chunk, BaseException):
+                raise chunk
+            yield chunk
+
+
+def test_send_message_sends_the_files_and_clears_them(capsys):
+    chat = FakeChat("Hello", " there")
+    waiting = [Attachment("cv.txt", "Alex Doe")]
+
+    send_message(chat, "what stands out?", waiting)
+
+    assert chat.sent == [
+        with_files("what stands out?", [Attachment("cv.txt", "Alex Doe")])
+    ]
+    assert waiting == []
+    assert capsys.readouterr().out == "Hello there\n\n"
+
+
+def test_send_message_keeps_the_files_when_the_turn_fails(capsys):
+    chat = FakeChat(ChatError("the model is unavailable"))
+    waiting = [Attachment("cv.txt", "Alex Doe")]
+
+    send_message(chat, "what stands out?", waiting)
+
+    assert waiting == [Attachment("cv.txt", "Alex Doe")]
+    assert capsys.readouterr().out == "\n[error] the model is unavailable\n\n"
+
+
+def test_send_message_clears_the_files_when_interrupted(capsys):
+    chat = FakeChat("Hel", KeyboardInterrupt())
+    waiting = [Attachment("cv.txt", "Alex Doe")]
+
+    send_message(chat, "what stands out?", waiting)
+
+    assert waiting == []
+    assert capsys.readouterr().out == "Hel\n[interrupted]\n\n"

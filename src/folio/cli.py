@@ -1,4 +1,6 @@
+import logging
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -7,11 +9,84 @@ from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
 
 from folio.agent import Chat, ChatError
 from folio.kb import FolioState, create_folio, folio_home, folio_state, kb_path
+from folio.sources import Attachment, SourceError, read_files, with_files
 
 YES = ("y", "yes")
 NO = ("n", "no")
 # A value set in the shell wins over .env, so point at both.
 SET_FOLIO_PARENT = "Set FOLIO_PARENT in .env or your shell"
+
+
+@dataclass(frozen=True)
+class Say:
+    """A chat message for the model."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class Read:
+    """/read: the rest of the line, naming the files to read."""
+
+    paths: str
+
+
+@dataclass(frozen=True)
+class Invalid:
+    """A line folio refuses, with the message to show instead."""
+
+    message: str
+
+
+Line = Say | Read | Invalid
+
+READ_USAGE = "to read a file, use /read <path>"
+
+
+def parse_line(line: str) -> Line:
+    """What a line typed at the prompt means. A line whose first word
+    starts with / is a command, never chat."""
+    if not line.lstrip().startswith("/"):
+        return Say(line)
+    command, *rest = line.split(maxsplit=1)
+    if command != "/read":
+        return Invalid(f"unknown command {command}; {READ_USAGE}")
+    if not rest:
+        return Invalid(f"/read needs a path; {READ_USAGE}")
+    return Read(rest[0])
+
+
+def hold_files(paths: str, waiting: list[Attachment]) -> None:
+    """Read the files named in paths and add them to waiting, saying so for
+    each. If any can't be read, show why and add none of them. Then list
+    everything waiting, so earlier /reads aren't forgotten."""
+    try:
+        files = read_files(paths)
+    except SourceError as e:
+        print(f"[error] {e}")
+    else:
+        waiting += files
+        for f in files:
+            print(f"Read {f.name} ({len(f.text):,} characters).")
+    if waiting:
+        names = ", ".join(f.name for f in waiting)
+        print(f"Waiting for your next message: {names}")
+
+
+def send_message(chat: Chat, message: str, waiting: list[Attachment]) -> None:
+    """Send the message with the waiting files and print the reply as it
+    streams in. The files go with this turn unless it fails: a failed turn
+    isn't kept in the history, so they wait for the next message."""
+    try:
+        for chunk in chat.send(with_files(message, waiting)):
+            print(chunk, end="", flush=True)
+        waiting.clear()
+    except KeyboardInterrupt:
+        waiting.clear()
+        print("\n[interrupted]", end="")  # Ctrl-C stops the reply
+    except ChatError as e:
+        print(f"\n[error] {e}", end="")
+    print("\n")
 
 
 def confirm(question: str) -> bool:
@@ -103,6 +178,9 @@ def main() -> None:
     # Finds .env by walking up from this file, so the repo's .env is used
     # wherever folio is run from. Variables already set are not replaced.
     load_dotenv()
+    # pypdf logs harmless warnings about malformed PDFs ("Ignoring wrong
+    # pointing object") to stderr; show only real errors.
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
 
     setup_kb()
 
@@ -112,6 +190,7 @@ def main() -> None:
         sys.exit(f"folio: {e}")
 
     session = make_session()
+    waiting: list[Attachment] = []  # files from /read, sent with the next message
 
     while True:
         try:
@@ -124,11 +203,11 @@ def main() -> None:
         if not text.strip():
             continue
 
-        try:
-            for chunk in chat.send(text):
-                print(chunk, end="", flush=True)
-        except KeyboardInterrupt:
-            print("\n[interrupted]", end="")  # Ctrl-C stops the reply
-        except ChatError as e:
-            print(f"\n[error] {e}", end="")
-        print("\n")
+        match parse_line(text):
+            case Invalid(message):
+                print(f"[error] {message}\n")
+            case Read(paths):
+                hold_files(paths, waiting)
+                print()
+            case Say(message):
+                send_message(chat, message, waiting)
