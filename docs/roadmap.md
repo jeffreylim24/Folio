@@ -26,16 +26,17 @@ come back in slice 3. The KBs it makes are test runs, cleared each time.
 - [x] Find or create the KB folder: `$FOLIO_PARENT/Folio/kb`, marked by
       `.folio/`, created only after a yes and never adopted from a folder
       Folio didn't make. PR #2 (`feat/kb-setup`).
-- [ ] Attach files to chat messages: text from .pdf, .docx, .txt and
-      .md; drag a file onto the prompt, or type `@` and tab-complete
-      (`feat/text-extraction`).
+- [ ] Read files into the chat with `/read <path>`: text from .pdf,
+      .docx, .txt and .md, sent with my next message; drag files onto
+      the prompt after `/read`, or tab-complete (`feat/text-extraction`).
 - [ ] Relax CLAUDE.md's ingest rules for this slice (docs, on main).
 - [ ] The `ingest-resume` skill in the system prompt, and the KB path
       passed into `Chat`.
-- [ ] Tool loop with one tool, `write_page`: writes a .md page inside
-      the KB, only after a y/n in the terminal (`feat/first-ingest`).
+- [ ] Tool loop with `write_page`, which writes a .md page inside the
+      KB only after a y/n in the terminal, and read tools that find and
+      read files inside the Folio folder only (`feat/first-ingest`).
 
-Done when: I drag my resume onto the folio prompt, the agent asks me
+Done when: I `/read` my resume into the chat, the agent asks me
 questions and shows a draft in chat, and after my yes the pages appear
 in the KB and I browse them in Obsidian.
 
@@ -44,6 +45,11 @@ Decided (2026-12-16):
   before the machinery.
 - Files are attached the way Claude Code does it (drag and drop, `@`
   with completion), not by typing paths. No Finder picker for now.
+  Revised the same day: an explicit `/read` instead, because spotting
+  paths in every message lets a mistyped path through silently and
+  takes `@` away from ordinary sentences. Files outside the Folio
+  folder come in only through `/read`; the model's own read tools stay
+  inside it.
 - The `ingest-resume` skill isn't in the repo. If it holds personal
   data, it stays in a gitignored file that folio loads.
 
