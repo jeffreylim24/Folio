@@ -32,8 +32,13 @@ Brainstorming sessions
   suggest the building session.
 
 Building sessions
-- Start in /ub-mode. Read the note, the roadmap and this file. Don't
-  brainstorm again.
+- Start in /ub-mode. Read the note, the progress log (if there is one
+  yet), the roadmap and this file. Don't brainstorm again.
+- The progress log, docs/superpowers/specs/<date>-<feature>-progress.md,
+  sits next to the note and is gitignored too. Once I've committed, append
+  one entry: the commit's subject and hash, what was built, calls made
+  beyond the note, checks run and anything deferred. Then suggest the
+  next building session, telling it to do the same.
 - Make it work, then make it right.
 - One commit at a time. Stop after each one. I review the diff and commit
   myself; you draft the commit message. Never commit or push anything
@@ -42,7 +47,9 @@ Building sessions
   can say what it's for.
 - Once it works and is right, open a PR to main, with my approval to push.
 - Review loop: spawn two subagents to review the whole PR, one with
-  superpowers:requesting-code-review and one in /ub-mode. The main session
+  superpowers:requesting-code-review and one in /ub-mode. Both read the
+  note and the progress log, and judge the PR against what the branch
+  set out to do, not only the diff. The main session
   compares the two results: what each missed, and what either overstated.
   It gives me one judged list of findings. We fix them and run the review
   again, until only minor findings remain and the PR is ready to merge.
