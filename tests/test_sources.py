@@ -1,9 +1,15 @@
 import zipfile
+from pathlib import Path
 
 import docx
 import pytest
+from pypdf import PdfReader, PdfWriter
 
 from folio.sources import SourceError, extract_text
+
+# A hand-written one-page PDF with a text layer: "Alex Doe" over
+# "Data Analyst at Example Co". No metadata, synthetic persona only.
+CV_PDF = Path(__file__).parent / "fixtures" / "cv.pdf"
 
 
 @pytest.mark.parametrize("name", ["notes.txt", "notes.md", "CV.TXT"])
@@ -92,3 +98,60 @@ def test_file_that_is_not_really_docx_is_refused(tmp_path, make_file):
 
     with pytest.raises(SourceError, match="fake.docx isn't a readable Word file"):
         extract_text(path)
+
+
+def test_reads_text_from_pdf():
+    assert extract_text(CV_PDF) == "Alex Doe\nData Analyst at Example Co"
+
+
+def test_joins_pdf_pages_with_a_newline(tmp_path):
+    writer = PdfWriter(clone_from=CV_PDF)
+    writer.add_page(PdfReader(CV_PDF).pages[0])
+    path = tmp_path / "two-pages.pdf"
+    writer.write(path)
+
+    page = "Alex Doe\nData Analyst at Example Co"
+    assert extract_text(path) == f"{page}\n{page}"
+
+
+def test_pdf_with_no_text_layer_is_refused(tmp_path):
+    # Two blank pages, like a scan: the joined text is "\n", only whitespace.
+    writer = PdfWriter()
+    writer.add_blank_page(612, 792)
+    writer.add_blank_page(612, 792)
+    path = tmp_path / "scan.pdf"
+    writer.write(path)
+
+    with pytest.raises(SourceError, match="scan.pdf has no text layer"):
+        extract_text(path)
+
+
+def test_password_protected_pdf_is_refused(tmp_path):
+    # It has real text, so the refusal is about the password, not emptiness.
+    writer = PdfWriter(clone_from=CV_PDF)
+    writer.encrypt("secret")
+    path = tmp_path / "locked.pdf"
+    writer.write(path)
+
+    with pytest.raises(SourceError, match="locked.pdf is password-protected"):
+        extract_text(path)
+
+
+@pytest.mark.parametrize("content", [b"Alex Doe", b""], ids=["text", "empty"])
+def test_file_that_is_not_really_pdf_is_refused(tmp_path, content):
+    path = tmp_path / "fake.pdf"
+    path.write_bytes(content)
+
+    with pytest.raises(SourceError, match="fake.pdf isn't a readable PDF"):
+        extract_text(path)
+
+
+def test_reads_pdf_locked_only_against_editing(tmp_path):
+    # AES with an empty user password: anyone can open it, but pypdf needs
+    # the cryptography package (the pypdf[crypto] extra) to decrypt it.
+    writer = PdfWriter(clone_from=CV_PDF)
+    writer.encrypt(user_password="", owner_password="owner", algorithm="AES-128")
+    path = tmp_path / "no-editing.pdf"
+    writer.write(path)
+
+    assert extract_text(path) == "Alex Doe\nData Analyst at Example Co"

@@ -5,6 +5,8 @@ from pathlib import Path
 
 import docx
 from docx.table import Table
+from pypdf import PdfReader
+from pypdf.errors import FileNotDecryptedError, PdfReadError
 
 
 class SourceError(Exception):
@@ -36,11 +38,33 @@ def _read_docx(path: Path) -> str:
     return "\n".join(lines)
 
 
+def _read_pdf(path: Path) -> str:
+    # pypdf opens a password-protected file without complaint and raises
+    # only when the pages are read, so the try covers both.
+    try:
+        reader = PdfReader(path)
+        text = "\n".join(page.extract_text() for page in reader.pages)
+    except FileNotDecryptedError as e:
+        raise SourceError(
+            f"{path} is password-protected; save a copy without a password "
+            "and try again"
+        ) from e
+    except PdfReadError as e:  # after its subclass FileNotDecryptedError
+        raise SourceError(f"{path} isn't a readable PDF") from e
+    if not text.strip():
+        raise SourceError(
+            f"{path} has no text layer (a scan?); "
+            "export it as a PDF with selectable text and try again"
+        )
+    return text
+
+
 # Suffix (lower case) -> the reader for that kind of file.
 READERS: dict[str, Callable[[Path], str]] = {
     ".txt": _read_plain,
     ".md": _read_plain,
     ".docx": _read_docx,
+    ".pdf": _read_pdf,
 }
 
 
