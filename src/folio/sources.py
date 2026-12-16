@@ -3,6 +3,9 @@
 from collections.abc import Callable
 from pathlib import Path
 
+import docx
+from docx.table import Table
+
 
 class SourceError(Exception):
     """A file Folio can't read text from. The message says why."""
@@ -17,10 +20,27 @@ def _read_plain(path: Path) -> str:
         ) from e
 
 
+def _read_docx(path: Path) -> str:
+    # python-docx raises a mix of types for a bad file (PackageNotFoundError,
+    # KeyError, ValueError, lxml errors), so this one call catches them all.
+    try:
+        document = docx.Document(str(path))
+    except Exception as e:
+        raise SourceError(f"{path} isn't a readable Word file") from e
+    lines = []
+    for block in document.iter_inner_content():
+        if isinstance(block, Table):
+            lines += [" | ".join(c.text for c in row.cells) for row in block.rows]
+        else:
+            lines.append(block.text)
+    return "\n".join(lines)
+
+
 # Suffix (lower case) -> the reader for that kind of file.
 READERS: dict[str, Callable[[Path], str]] = {
     ".txt": _read_plain,
     ".md": _read_plain,
+    ".docx": _read_docx,
 }
 
 

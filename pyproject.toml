@@ -10,6 +10,7 @@ requires-python = ">=3.13"
 dependencies = [
     "prompt-toolkit>=3.0.53",
     "pydantic-ai-slim[anthropic]>=2.81.0",
+    "python-docx>=1.2.0",
     "python-dotenv>=1.2.4",
 ]
 
