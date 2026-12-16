@@ -1,6 +1,8 @@
 """Getting text out of the files I give Folio."""
 
+import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import docx
@@ -78,3 +80,44 @@ def extract_text(path: Path) -> str:
         kind = path.suffix or "files without a suffix"
         raise SourceError(f"Folio can't read {kind}: {path}")
     return reader(path)
+
+
+@dataclass(frozen=True)
+class Attachment:
+    """A file's name and the text read from it, waiting to go to the model."""
+
+    name: str
+    text: str
+
+
+# A word: text in matching quotes, or else a run of backslash-escaped and
+# non-space characters. Either way a dragged-in path with spaces, such as
+# '/Users/me/My CV.pdf' or /Users/me/My\ CV.pdf, stays one word. A closing
+# quote must end the word, so the apostrophe in 'Alex's CV.pdf' can't close
+# one.
+_TOKEN = re.compile(r"""(['"])(?P<quoted>.*?)\1(?=\s|$)|(?P<plain>(?:\\.|[^\s\\])+)""")
+
+
+def _tokens(text: str) -> list[str]:
+    """The words of text, without their quotes or escaping backslashes."""
+    words = []
+    for m in _TOKEN.finditer(text):
+        if m["plain"] is None:
+            words.append(m["quoted"])
+        else:
+            words.append(re.sub(r"\\(.)", r"\1", m["plain"]))
+    return words
+
+
+def read_files(text: str) -> list[Attachment]:
+    """Each file named in text, read in order. Every word is a path.
+    Raises SourceError if any of them can't be read, so none are returned."""
+    paths = [Path(word).expanduser() for word in _tokens(text)]
+    return [Attachment(p.name, extract_text(p)) for p in paths]
+
+
+def with_files(message: str, files: list[Attachment]) -> str:
+    """The message, followed by each file's text in a block labelled with
+    its name."""
+    blocks = [f'\n\n<file name="{f.name}">\n{f.text}\n</file>' for f in files]
+    return message + "".join(blocks)

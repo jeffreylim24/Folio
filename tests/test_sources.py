@@ -5,7 +5,13 @@ import docx
 import pytest
 from pypdf import PdfReader, PdfWriter
 
-from folio.sources import SourceError, extract_text
+from folio.sources import (
+    Attachment,
+    SourceError,
+    extract_text,
+    read_files,
+    with_files,
+)
 
 # A hand-written one-page PDF with a text layer: "Alex Doe" over
 # "Data Analyst at Example Co". No metadata, synthetic persona only.
@@ -155,3 +161,92 @@ def test_reads_pdf_locked_only_against_editing(tmp_path):
     writer.write(path)
 
     assert extract_text(path) == "Alex Doe\nData Analyst at Example Co"
+
+
+def test_reads_file_named_by_absolute_path(tmp_path):
+    path = tmp_path / "notes.txt"
+    path.write_text("Alex Doe\nData Analyst at Example Co", encoding="utf-8")
+
+    assert read_files(str(path)) == [
+        Attachment("notes.txt", "Alex Doe\nData Analyst at Example Co")
+    ]
+
+
+def test_reads_path_with_backslash_escaped_spaces(tmp_path):
+    path = tmp_path / "My CV.txt"
+    path.write_text("Alex Doe", encoding="utf-8")
+
+    assert read_files(str(path).replace(" ", "\\ ")) == [
+        Attachment("My CV.txt", "Alex Doe")
+    ]
+
+
+@pytest.mark.parametrize("quote", ["'", '"'])
+def test_reads_quoted_path(tmp_path, quote):
+    path = tmp_path / "My CV.txt"
+    path.write_text("Alex Doe", encoding="utf-8")
+
+    assert read_files(f"{quote}{path}{quote}") == [Attachment("My CV.txt", "Alex Doe")]
+
+
+def test_apostrophe_inside_a_quoted_path_does_not_end_it(tmp_path):
+    notes = tmp_path / "Alex's notes.txt"
+    notes.write_text("Alex Doe", encoding="utf-8")
+    cv = tmp_path / "cv.txt"
+    cv.write_text("Data Analyst at Example Co", encoding="utf-8")
+
+    assert read_files(f"'{notes}' {cv}") == [
+        Attachment("Alex's notes.txt", "Alex Doe"),
+        Attachment("cv.txt", "Data Analyst at Example Co"),
+    ]
+
+
+def test_reads_file_in_home_folder(tmp_path, monkeypatch):
+    (tmp_path / "notes.txt").write_text("Alex Doe", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert read_files("~/notes.txt") == [Attachment("notes.txt", "Alex Doe")]
+
+
+def test_reads_each_file_in_the_order_named(tmp_path):
+    notes = tmp_path / "notes.txt"
+    notes.write_text("Alex Doe", encoding="utf-8")
+    cv = tmp_path / "cv.txt"
+    cv.write_text("Data Analyst at Example Co", encoding="utf-8")
+
+    assert read_files(f"{notes} {cv}") == [
+        Attachment("notes.txt", "Alex Doe"),
+        Attachment("cv.txt", "Data Analyst at Example Co"),
+    ]
+
+
+def test_word_that_is_not_a_file_is_refused(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(SourceError, match="and/or"):
+        read_files("and/or")
+
+
+def test_one_unreadable_file_refuses_them_all(tmp_path):
+    notes = tmp_path / "notes.txt"
+    notes.write_text("Alex Doe", encoding="utf-8")
+
+    with pytest.raises(SourceError, match="nowhere.txt"):
+        read_files(f"{notes} {tmp_path / 'nowhere.txt'}")
+
+
+def test_message_without_files_is_unchanged():
+    assert with_files("What stands out?", []) == "What stands out?"
+
+
+def test_files_follow_the_message_in_labelled_blocks():
+    files = [
+        Attachment("notes.txt", "Alex Doe"),
+        Attachment("cv.txt", "Data Analyst at Example Co"),
+    ]
+
+    assert with_files("What stands out?", files) == (
+        "What stands out?\n\n"
+        '<file name="notes.txt">\nAlex Doe\n</file>\n\n'
+        '<file name="cv.txt">\nData Analyst at Example Co\n</file>'
+    )
