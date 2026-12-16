@@ -18,6 +18,9 @@ target/
 .env.*
 !.env.example
 
+# Brainstorm notes: local only, never committed
+docs/superpowers/
+
 # OS and editor
 .DS_Store
 .vscode/

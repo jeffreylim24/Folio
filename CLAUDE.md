@@ -17,20 +17,59 @@ the slices and where we are.
   when we get there instead of building ahead.
 - docs/roadmap.md tracks progress. When a step lands on main, tick it
   there and note anything deferred to a later step.
-- One branch per feature or slice of work, even when it spans several
-  sessions. Each session starts with a short brainstorm: what we'll
-  accomplish, what's needed, and how.
+- One branch per feature, even when it spans several sessions.
+- Every session is either brainstorming or building, never both, so
+  building always starts with a fresh context.
+
+Brainstorming sessions
+- Use the superpowers brainstorming skill, but not its plan-execution or
+  subagent-driven-development flows. Don't invoke writing-plans after the
+  note is approved.
+- Always end with a note at
+  docs/superpowers/specs/<date>-<topic>-design.md. It covers scope, the
+  calls made, the branch name (<type>/<feature>) and an ordered list of
+  small commits. It is gitignored: never stage it. Once I approve it,
+  suggest the building session.
+
+Building sessions
+- Start in /ub-mode. Read the note, the roadmap and this file. Don't
+  brainstorm again.
+- Make it work, then make it right.
 - One commit at a time. Stop after each one. I review the diff and commit
   myself; you draft the commit message. Never commit or push anything
   without my explicit approval.
 - Every change must be small enough that I understand it, can test it, and
   can say what it's for.
-- When a branch is done, I open a PR to main and an agent reviews the whole
-  PR for correctness and code quality.
-- Use /ub-mode principles when writing or reviewing code.
-- The superpowers brainstorming skill is welcome. Do NOT use its
-  plan-execution or subagent-driven-development flows, or anything else that
-  carries out several commits' worth of work in one go.
+- Once it works and is right, open a PR to main, with my approval to push.
+- Review loop: spawn two subagents to review the whole PR, one with
+  superpowers:requesting-code-review and one in /ub-mode. The main session
+  compares the two results: what each missed, and what either overstated.
+  It gives me one judged list of findings. We fix them and run the review
+  again, until only minor findings remain and the PR is ready to merge.
+- Never run anything that carries out several commits' worth of work in
+  one go.
+
+## Commands
+
+- `uv run folio`: start the chat
+- `uv run pytest`: run the tests
+- `uv run ruff check . && uv run ruff format .`: lint and format
+
+## Project structure
+
+```
+Folio/
+├── src/folio/         the package; core and UI in one place for now
+│   ├── agent.py       chat core and agent loop (only pydantic_ai importer)
+│   └── cli.py         terminal UI, the `folio` entry point
+├── tests/             pytest, one test_<module>.py per module, no model calls
+├── docs/
+│   ├── design.md      what Folio is and why; revisit, don't execute
+│   ├── roadmap.md     slices and progress; tick steps here
+│   └── superpowers/specs/   brainstorm notes for build sessions (gitignored)
+├── .env.example       which env vars to set (ANTHROPIC_API_KEY, FOLIO_PARENT)
+└── pyproject.toml     deps, the `folio` script, ruff rules
+```
 
 ## Stack
 
