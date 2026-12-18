@@ -1,10 +1,19 @@
 import logging
+import re
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
 from prompt_toolkit import PromptSession
+from prompt_toolkit.completion import (
+    CompleteEvent,
+    Completer,
+    Completion,
+    PathCompleter,
+)
+from prompt_toolkit.document import Document
 from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
 
 from folio.agent import Chat, ChatError
@@ -89,6 +98,37 @@ def send_message(chat: Chat, message: str, waiting: list[Attachment]) -> None:
     print("\n")
 
 
+# A /read line up to the cursor: /read, then paths made of escaped or
+# non-space characters, ending in the path being typed (empty after a space).
+# A trailing lone backslash doesn't match: the escape isn't finished.
+_READ_LINE = re.compile(
+    r"\s*/read(?:\s+(?:\\.|[^\s\\])+)*\s+(?P<word>(?:\\.|[^\s\\])*)"
+)
+
+
+class ReadCompleter(Completer):
+    """Completes file paths after /read, written the way /read reads them:
+    ~ expanded, spaces escaped with a backslash. Completes nothing else."""
+
+    def __init__(self) -> None:
+        self._paths = PathCompleter(expanduser=True)
+
+    def get_completions(
+        self, document: Document, complete_event: CompleteEvent
+    ) -> Iterable[Completion]:
+        line = _READ_LINE.fullmatch(document.text_before_cursor)
+        if line is None:
+            return
+        # PathCompleter reads its whole document as one plain path.
+        word = re.sub(r"\\(.)", r"\1", line["word"])
+        for c in self._paths.get_completions(Document(word), complete_event):
+            yield Completion(
+                re.sub(r"([\s\\])", r"\\\1", c.text),
+                start_position=c.start_position,
+                display=c.display,
+            )
+
+
 def confirm(question: str) -> bool:
     """Ask a yes/no question until the answer is y, yes, n or no (any case,
     surrounding spaces ignored). Ctrl-C and Ctrl-D mean no."""
@@ -144,9 +184,10 @@ def setup_kb() -> Path:
     return kb
 
 
-def make_session() -> PromptSession[str]:
+def make_session(completer: Completer) -> PromptSession[str]:
     """A prompt where Enter sends and these keys insert a newline, in any
-    terminal without setup: \\ then Enter, Ctrl+J, Esc then Enter.
+    terminal without setup: \\ then Enter, Ctrl+J, Esc then Enter. Tab
+    and typing offer the completer's suggestions.
 
     Shift+Enter sends the same byte as Enter in most terminals, so it
     cannot be told apart without terminal configuration.
@@ -170,7 +211,10 @@ def make_session() -> PromptSession[str]:
     # multiline lets the buffer hold and edit several lines; the bindings
     # above restore Enter as send.
     return PromptSession(
-        multiline=True, key_bindings=bindings, prompt_continuation="  "
+        multiline=True,
+        key_bindings=bindings,
+        prompt_continuation="  ",
+        completer=completer,
     )
 
 
@@ -189,7 +233,7 @@ def main() -> None:
     except ChatError as e:
         sys.exit(f"folio: {e}")
 
-    session = make_session()
+    session = make_session(ReadCompleter())
     waiting: list[Attachment] = []  # files from /read, sent with the next message
 
     while True:

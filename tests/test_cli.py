@@ -1,13 +1,17 @@
 import os
 
 import pytest
+from prompt_toolkit.completion import CompleteEvent
+from prompt_toolkit.document import Document
 
 from folio.agent import ChatError
 from folio.cli import (
     Invalid,
     Read,
+    ReadCompleter,
     Say,
     hold_files,
+    make_session,
     parse_line,
     send_message,
     setup_kb,
@@ -407,3 +411,92 @@ def test_send_message_clears_the_files_when_interrupted(capsys):
 
     assert waiting == []
     assert capsys.readouterr().out == "Hel\n[interrupted]\n\n"
+
+
+# ReadCompleter: file paths offered while typing a /read line.
+
+
+@pytest.fixture
+def docs(monkeypatch, tmp_path):
+    """A folder of files to complete, which is also the working folder and
+    the home folder, so relative and ~ paths land in it."""
+    (tmp_path / "notes.md").write_text("")
+    (tmp_path / "My CV.pdf").write_text("")
+    (tmp_path / "Job Hunt").mkdir()
+    (tmp_path / "Job Hunt" / "cv.docx").write_text("")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    return tmp_path
+
+
+def completions(text):
+    """What would be inserted at the end of text, one entry per choice."""
+    found = ReadCompleter().get_completions(Document(text), CompleteEvent())
+    return [c.text for c in found]
+
+
+def test_read_completes_the_rest_of_a_file_name(docs):
+    assert completions(f"/read {docs}/no") == ["tes.md"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "no",  # chat is never completed
+        "/read",  # no space yet, so no path has started
+        "/reading no",
+        "/raed no",
+        "tell me about /read no",
+    ],
+)
+def test_nothing_is_completed_outside_a_read_line(docs, text):
+    assert completions(text) == []
+
+
+def test_read_completes_relative_to_the_working_folder(docs):
+    assert completions("/read no") == ["tes.md"]
+
+
+def test_read_completes_the_last_of_several_paths(docs):
+    assert completions(f"/read {docs}/notes.md {docs}/Job") == [r"\ Hunt"]
+
+
+def test_completed_spaces_are_escaped(docs):
+    assert completions(f"/read {docs}/My") == [r"\ CV.pdf"]
+
+
+def test_read_completes_inside_a_folder_typed_with_escaped_spaces(docs):
+    assert completions(rf"/read {docs}/Job\ Hunt/c") == ["v.docx"]
+
+
+def test_nothing_is_completed_halfway_through_an_escape(docs):
+    (docs / "My\\x.txt").write_text("")  # would match a half-typed My\
+
+    assert completions("/read My\\") == []
+
+
+def test_read_completes_under_the_home_folder(docs):
+    assert completions("/read ~/no") == ["tes.md"]
+
+
+@pytest.mark.parametrize("text", ["/read ", "/read notes.md "])
+def test_a_new_path_lists_the_working_folder(docs, text):
+    assert completions(text) == [r"Job\ Hunt", r"My\ CV.pdf", "notes.md"]
+
+
+def test_leading_spaces_before_read_are_ignored(docs):
+    assert completions("  /read no") == ["tes.md"]
+
+
+def test_only_the_text_before_the_cursor_is_completed(docs):
+    document = Document("/read no ~/Job", cursor_position=len("/read no"))
+
+    found = ReadCompleter().get_completions(document, CompleteEvent())
+
+    assert [c.text for c in found] == ["tes.md"]
+
+
+def test_the_session_completes_with_the_completer_it_is_given():
+    completer = ReadCompleter()
+
+    assert make_session(completer).completer is completer
