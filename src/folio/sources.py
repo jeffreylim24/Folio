@@ -129,8 +129,12 @@ def _path(word: str) -> Path:
 
 def read_files(text: str) -> list[Attachment]:
     """Each file named in text, read in order. Every word is a path.
-    Raises SourceError if any of them can't be read, so none are returned."""
-    paths = [_path(word) for word in _tokens(text)]
+    Raises SourceError if any of them can't be read, so none are returned,
+    or if text names no path at all (nothing, a lone backslash, '')."""
+    words = _tokens(text)
+    if not words or "" in words:
+        raise SourceError("/read needs a path")
+    paths = [_path(word) for word in words]
     return [Attachment(p.name, extract_text(p)) for p in paths]
 
 

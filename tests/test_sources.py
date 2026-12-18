@@ -257,6 +257,15 @@ def test_word_that_is_not_a_file_is_refused(tmp_path, monkeypatch):
         read_files("and/or")
 
 
+@pytest.mark.parametrize("text", ["", "  ", "\\", "''", '""', "{notes} ''"], ids=repr)
+def test_text_that_names_no_path_is_refused(tmp_path, text):
+    notes = tmp_path / "notes.txt"
+    notes.write_text("Alex Doe", encoding="utf-8")
+
+    with pytest.raises(SourceError, match="needs a path"):
+        read_files(text.format(notes=notes))
+
+
 def test_one_unreadable_file_refuses_them_all(tmp_path):
     notes = tmp_path / "notes.txt"
     notes.write_text("Alex Doe", encoding="utf-8")
