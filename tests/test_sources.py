@@ -73,6 +73,21 @@ def test_file_that_cannot_be_opened_is_refused(tmp_path, name):
         path.chmod(0o644)
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can look anywhere")
+def test_file_in_a_folder_that_cannot_be_entered_is_refused(tmp_path):
+    closed = tmp_path / "closed"
+    closed.mkdir()
+    path = closed / "notes.txt"
+    path.write_text("Alex Doe", encoding="utf-8")
+    closed.chmod(0o000)
+
+    try:
+        with pytest.raises(SourceError, match="can't open .*notes.txt: Permission"):
+            extract_text(path)
+    finally:
+        closed.chmod(0o755)
+
+
 def test_reads_paragraphs_from_docx(tmp_path):
     document = docx.Document()
     document.add_paragraph("Alex Doe")

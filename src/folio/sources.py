@@ -78,13 +78,15 @@ def extract_text(path: Path) -> str:
     """The text of the file at path, read by the reader for its suffix.
     Raises SourceError if it isn't a file, Folio can't read its type, or
     the file can't be opened."""
-    if not path.is_file():
-        raise SourceError(f"No file at {path}")
-    reader = READERS.get(path.suffix.lower())
-    if reader is None:
-        kind = path.suffix or "files without a suffix"
-        raise SourceError(f"Folio can't read {kind}: {path}")
+    # The try covers is_file too: it raises for a folder Folio may not
+    # look in, or a name that is too long.
     try:
+        if not path.is_file():
+            raise SourceError(f"No file at {path}")
+        reader = READERS.get(path.suffix.lower())
+        if reader is None:
+            kind = path.suffix or "files without a suffix"
+            raise SourceError(f"Folio can't read {kind}: {path}")
         return reader(path)
     except OSError as e:  # e.g. no permission to read it
         raise SourceError(f"Folio can't open {path}: {e.strerror}") from e
