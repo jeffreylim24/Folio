@@ -18,7 +18,7 @@ from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
 
 from folio.agent import Chat, ChatError
 from folio.kb import FolioState, create_folio, folio_home, folio_state, kb_path
-from folio.sources import Attachment, SourceError, read_files, with_files
+from folio.sources import Attachment, SourceError, read_files, with_files, words
 
 YES = ("y", "yes")
 NO = ("n", "no")
@@ -60,7 +60,8 @@ def parse_line(line: str) -> Line:
     command, *rest = line.split(maxsplit=1)
     if command != "/read":
         return Invalid(f"unknown command {command}; {READ_USAGE}")
-    if not rest:
+    paths = words(rest[0]) if rest else []
+    if not paths or "" in paths:  # also '' or a lone backslash
         return Invalid(f"/read needs a path; {READ_USAGE}")
     return Read(rest[0])
 

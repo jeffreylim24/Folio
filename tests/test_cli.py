@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 import pytest
 from prompt_toolkit.completion import CompleteEvent
@@ -284,12 +285,16 @@ def test_leading_spaces_before_a_command_are_ignored():
     assert parse_line("  /read ~/a.pdf") == Read("~/a.pdf")
 
 
-@pytest.mark.parametrize("line", ["/read", "/read   ", "/read\n"])
+@pytest.mark.parametrize(
+    "line",
+    ["/read", "/read   ", "/read\n"]  # no word
+    + ["/read ''", '/read ""', "/read \\", "/read a.md ''"],  # an empty word
+    ids=repr,
+)
 def test_read_without_a_path_is_invalid(line):
-    result = parse_line(line)
-
-    assert isinstance(result, Invalid)
-    assert "/read <path>" in result.message
+    assert parse_line(line) == Invalid(
+        "/read needs a path; to read a file, use /read <path>"
+    )
 
 
 @pytest.mark.parametrize(
@@ -318,18 +323,20 @@ def test_dragged_path_without_read_is_not_sent_as_chat():
 
 # hold_files: what /read does with the files it names.
 
+EARLIER = Attachment(Path("/docs/earlier.txt"), "kept")  # from an earlier /read
+
 
 def test_hold_files_holds_each_file_and_says_so(capsys, tmp_path):
     (tmp_path / "a.txt").write_text("x" * 1234)
     (tmp_path / "b.md").write_text("hi")
-    waiting = [Attachment("earlier.txt", "kept")]
+    waiting = [EARLIER]
 
     hold_files(f"{tmp_path / 'a.txt'} {tmp_path / 'b.md'}", waiting)
 
     assert waiting == [
-        Attachment("earlier.txt", "kept"),
-        Attachment("a.txt", "x" * 1234),
-        Attachment("b.md", "hi"),
+        EARLIER,
+        Attachment(tmp_path / "a.txt", "x" * 1234),
+        Attachment(tmp_path / "b.md", "hi"),
     ]
     assert capsys.readouterr().out == (
         "Read a.txt (1,234 characters).\n"
@@ -340,11 +347,11 @@ def test_hold_files_holds_each_file_and_says_so(capsys, tmp_path):
 
 def test_hold_files_shows_the_error_and_holds_nothing(capsys, tmp_path):
     (tmp_path / "a.txt").write_text("fine")
-    waiting = [Attachment("earlier.txt", "kept")]
+    waiting = [EARLIER]
 
     hold_files(f"{tmp_path / 'a.txt'} {tmp_path / 'missing.pdf'}", waiting)
 
-    assert waiting == [Attachment("earlier.txt", "kept")]
+    assert waiting == [EARLIER]
     out = capsys.readouterr().out
     assert out.startswith("[error] No file at ")
     assert "missing.pdf" in out
@@ -362,6 +369,8 @@ def test_hold_files_shows_no_list_when_nothing_waits(capsys, tmp_path):
 
 
 # send_message: one chat turn, with the files waiting from /read.
+
+CV = Attachment(Path("/docs/cv.txt"), "Alex Doe")
 
 
 class FakeChat:
@@ -382,30 +391,28 @@ class FakeChat:
 
 def test_send_message_sends_the_files_and_clears_them(capsys):
     chat = FakeChat("Hello", " there")
-    waiting = [Attachment("cv.txt", "Alex Doe")]
+    waiting = [CV]
 
     send_message(chat, "what stands out?", waiting)
 
-    assert chat.sent == [
-        with_files("what stands out?", [Attachment("cv.txt", "Alex Doe")])
-    ]
+    assert chat.sent == [with_files("what stands out?", [CV])]
     assert waiting == []
     assert capsys.readouterr().out == "Hello there\n\n"
 
 
 def test_send_message_keeps_the_files_when_the_turn_fails(capsys):
     chat = FakeChat(ChatError("the model is unavailable"))
-    waiting = [Attachment("cv.txt", "Alex Doe")]
+    waiting = [CV]
 
     send_message(chat, "what stands out?", waiting)
 
-    assert waiting == [Attachment("cv.txt", "Alex Doe")]
+    assert waiting == [CV]
     assert capsys.readouterr().out == "\n[error] the model is unavailable\n\n"
 
 
 def test_send_message_clears_the_files_when_interrupted(capsys):
     chat = FakeChat("Hel", KeyboardInterrupt())
-    waiting = [Attachment("cv.txt", "Alex Doe")]
+    waiting = [CV]
 
     send_message(chat, "what stands out?", waiting)
 
