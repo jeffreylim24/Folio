@@ -26,9 +26,10 @@ come back in slice 3. The KBs it makes are test runs, cleared each time.
 - [x] Find or create the KB folder: `$FOLIO_PARENT/Folio/kb`, marked by
       `.folio/`, created only after a yes and never adopted from a folder
       Folio didn't make. PR #2 (`feat/kb-setup`).
-- [ ] Read files into the chat with `/read <path>`: text from .pdf,
+- [x] Read files into the chat with `/read <path>`: text from .pdf,
       .docx, .txt and .md, sent with my next message; drag files onto
-      the prompt after `/read`, or tab-complete (`feat/text-extraction`).
+      the prompt after `/read`, or tab-complete. PR #3
+      (`feat/text-extraction`).
 - [ ] Relax CLAUDE.md's ingest rules for this slice (docs, on main).
 - [ ] The `ingest-resume` skill in the system prompt, and the KB path
       passed into `Chat`.
@@ -57,6 +58,10 @@ Carried into this slice:
 - Tests for `cli.main`, the chat loop (CRAP 80.7), deferred from slice 1
   until the CLI grows.
 - Splitting `setup_kb` (CRAP 8.0) if it grows.
+- From PR #3, for the ingest step: text in a table nested inside a
+  .docx table cell isn't read (check my resume in the done-when run),
+  and there is no `/clear` for waiting files. The rest of what PR #3
+  left is listed under its "Out of scope".
 
 ## Later slices (provisional)
 
@@ -70,6 +75,9 @@ Carried into this slice:
    questions, committing the KB repo on accept.
 5. Ingest parity with my current `ingest-resume` skill: the interview
    style for typed facts, open questions about gaps, edit detection.
+   Keep the format of a PDF or .docx resume I give it, not only its
+   text (slice 2 reads the text and drops the layout), so tailored
+   resumes in slice 8 can follow it.
    Check-in: is the terminal still working for me, or is it time for a
    panel or my own app?
 6. Evals: choose the runner, first persona, 3–5 fixtures, deterministic
