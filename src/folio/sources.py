@@ -26,17 +26,23 @@ def _read_plain(path: Path) -> str:
 
 def _read_docx(path: Path) -> str:
     # python-docx raises a mix of types for a bad file (PackageNotFoundError,
-    # KeyError, ValueError, lxml errors), so this one call catches them all.
-    try:
-        document = docx.Document(str(path))
-    except Exception as e:
-        raise SourceError(f"{path} isn't a readable Word file") from e
-    lines = []
-    for block in document.iter_inner_content():
-        if isinstance(block, Table):
-            lines += [" | ".join(c.text for c in row.cells) for row in block.rows]
-        else:
-            lines.append(block.text)
+    # KeyError, ValueError, lxml errors), some only once its content is
+    # read, so the try covers both and the catch is broad. Folio opens the
+    # file itself, outside the try: given a path, python-docx reports one it
+    # can't open as "not found", and extract_text has the better message.
+    with path.open("rb") as file:
+        try:
+            document = docx.Document(file)
+            lines = []
+            for block in document.iter_inner_content():
+                if isinstance(block, Table):
+                    lines += [
+                        " | ".join(c.text for c in row.cells) for row in block.rows
+                    ]
+                else:
+                    lines.append(block.text)
+        except Exception as e:
+            raise SourceError(f"{path} isn't a readable Word file") from e
     return "\n".join(lines)
 
 
@@ -44,19 +50,20 @@ def _read_pdf(path: Path) -> str:
     # pypdf opens a password-protected file without complaint and raises
     # only when the pages are read, so the try covers both. A damaged file
     # can fail with anything (TypeError, LimitReachedError), not only
-    # PdfReadError, so the last catch is broad, as for .docx.
-    try:
-        reader = PdfReader(path)
-        text = "\n".join(page.extract_text() for page in reader.pages)
-    except FileNotDecryptedError as e:
-        raise SourceError(
-            f"{path} is password-protected; save a copy without a password "
-            "and try again"
-        ) from e
-    except OSError:  # can't open it at all: extract_text says why
-        raise
-    except Exception as e:
-        raise SourceError(f"{path} isn't a readable PDF") from e
+    # PdfReadError, so the last catch is broad. As for .docx, Folio opens
+    # the file itself, outside the try, so extract_text reports one it
+    # can't open.
+    with path.open("rb") as file:
+        try:
+            reader = PdfReader(file)
+            text = "\n".join(page.extract_text() for page in reader.pages)
+        except FileNotDecryptedError as e:
+            raise SourceError(
+                f"{path} is password-protected; save a copy without a password "
+                "and try again"
+            ) from e
+        except Exception as e:
+            raise SourceError(f"{path} isn't a readable PDF") from e
     if not text.strip():
         raise SourceError(
             f"{path} has no text layer (a scan?); "

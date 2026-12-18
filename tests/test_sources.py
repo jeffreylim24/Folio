@@ -4,6 +4,7 @@ from pathlib import Path
 
 import docx
 import pytest
+from docx.oxml import OxmlElement
 from pypdf import PdfReader, PdfWriter
 
 from folio.sources import (
@@ -60,7 +61,7 @@ def test_text_that_is_not_utf8_is_refused(tmp_path):
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root can read anywhere")
-@pytest.mark.parametrize("name", ["locked.txt", "locked.pdf"])
+@pytest.mark.parametrize("name", ["locked.txt", "locked.pdf", "locked.docx"])
 def test_file_that_cannot_be_opened_is_refused(tmp_path, name):
     path = tmp_path / name
     path.write_bytes(CV_PDF.read_bytes())
@@ -116,6 +117,19 @@ def test_reads_docx_tables_in_document_order(tmp_path):
         "2019-2021 | Intern, Sample Ltd\n"
         "Education"
     )
+
+
+def test_damaged_docx_is_refused(tmp_path):
+    # A cell that continues a merge from a row above, in the first row:
+    # the file opens, and python-docx fails with a ValueError on its cells.
+    document = docx.Document()
+    cell = document.add_table(rows=1, cols=1).cell(0, 0)
+    cell._tc.get_or_add_tcPr().append(OxmlElement("w:vMerge"))
+    path = tmp_path / "damaged.docx"
+    document.save(path)
+
+    with pytest.raises(SourceError, match="damaged.docx isn't a readable Word"):
+        extract_text(path)
 
 
 def _not_a_zip(path):
