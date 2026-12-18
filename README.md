@@ -6,9 +6,10 @@ give it, and later uses that knowledge base to tailor resumes to job
 descriptions.
 
 > **Status: early.** The terminal chat works: `folio` holds an ongoing,
-> streamed conversation with Claude, and finds or creates the folder for
-> your knowledge base. It doesn't fill it yet; a first ingest is next. The
-> design is in [docs/design.md](docs/design.md).
+> streamed conversation with Claude, finds or creates the folder for your
+> knowledge base, and reads files into the chat with `/read`. It doesn't
+> fill the knowledge base yet; a first ingest is next. The design is in
+> [docs/design.md](docs/design.md).
 
 ## Why
 
@@ -70,6 +71,7 @@ didn't create it, folio refuses to use it rather than write into it.
 | --- | --- |
 | Enter | Send |
 | `\` then Enter, Ctrl+J, or Esc then Enter | New line |
+| Tab | Complete a file path after `/read` |
 | Ctrl-C | Stop the reply, or clear what you're typing |
 | Ctrl-D | Quit |
 
@@ -77,6 +79,32 @@ Shift+Enter sends the same signal as Enter in most terminals. To use it for
 a new line, set your terminal to send Esc then Enter for Shift+Enter (in VS
 Code, a keybinding for `workbench.action.terminal.sendSequence` with text
 `\u001b\r`).
+
+### Reading files into the chat
+
+`/read` reads a file and sends its text with your next message:
+
+```
+> /read ~/Documents/Job\ Hunt/My\ CV.pdf
+Read My CV.pdf (3,412 characters).
+Waiting for your next message: My CV.pdf
+> what stands out to you?
+```
+
+- It reads .pdf, .docx, .txt and .md files (text files as UTF-8).
+- Type `/read `, then drag files onto the prompt or press Tab to complete
+  a path. Spaces in a path need a backslash (`My\ CV.pdf`) or quotes
+  around it; dragging and Tab do this for you. `~` is your home folder,
+  and other relative paths start from the folder you ran folio in.
+- Name several files on one line, or use `/read` more than once: every
+  file waits and goes with your next message, in order. If that message
+  fails with an error, they wait for the one after.
+- If any file can't be read (missing, an unsupported type, a
+  password-protected PDF, a scan with no text), folio says why and holds
+  none of the files from that line.
+- Folio never looks for paths in ordinary chat. A line starting with `/`
+  is a command, so a mistyped one (`/raed`) is shown as an error, not
+  sent.
 
 ## Privacy
 
@@ -97,7 +125,8 @@ others planned and compared using the same eval harness.
 1. Terminal chat with streamed replies (done)
 2. A first ingest into an empty knowledge base (in progress)
 3. Duplicates, conflicts, changes over time and batched questions
-4. PDF and .docx input, gap questions, edit detection
+4. Keep the format of a PDF or .docx resume for tailored resumes to follow;
+   gap questions, edit detection
 5. Eval harness: personas, fixtures and scorers
 6. Model and provider comparisons, and a calibrated LLM judge
 7. Resume tailoring, knowledge-base tidying, resume review, job-fit scoring
