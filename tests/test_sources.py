@@ -1,3 +1,4 @@
+import os
 import zipfile
 from pathlib import Path
 
@@ -56,6 +57,20 @@ def test_text_that_is_not_utf8_is_refused(tmp_path):
 
     with pytest.raises(SourceError, match="old.txt"):
         extract_text(path)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read anywhere")
+@pytest.mark.parametrize("name", ["locked.txt", "locked.pdf"])
+def test_file_that_cannot_be_opened_is_refused(tmp_path, name):
+    path = tmp_path / name
+    path.write_bytes(CV_PDF.read_bytes())
+    path.chmod(0o000)
+
+    try:
+        with pytest.raises(SourceError, match=f"can't open .*{name}: Permission"):
+            extract_text(path)
+    finally:
+        path.chmod(0o644)
 
 
 def test_reads_paragraphs_from_docx(tmp_path):

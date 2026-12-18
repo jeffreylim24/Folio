@@ -72,14 +72,18 @@ READERS: dict[str, Callable[[Path], str]] = {
 
 def extract_text(path: Path) -> str:
     """The text of the file at path, read by the reader for its suffix.
-    Raises SourceError if it isn't a file or Folio can't read its type."""
+    Raises SourceError if it isn't a file, Folio can't read its type, or
+    the file can't be opened."""
     if not path.is_file():
         raise SourceError(f"No file at {path}")
     reader = READERS.get(path.suffix.lower())
     if reader is None:
         kind = path.suffix or "files without a suffix"
         raise SourceError(f"Folio can't read {kind}: {path}")
-    return reader(path)
+    try:
+        return reader(path)
+    except OSError as e:  # e.g. no permission to read it
+        raise SourceError(f"Folio can't open {path}: {e.strerror}") from e
 
 
 @dataclass(frozen=True)
