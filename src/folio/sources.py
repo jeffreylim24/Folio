@@ -113,10 +113,20 @@ def _tokens(text: str) -> list[str]:
     return words
 
 
+def _path(word: str) -> Path:
+    """The path a word names, with ~ and ~user expanded."""
+    try:
+        return Path(word).expanduser()
+    except RuntimeError as e:  # ~user, and there's no such user
+        raise SourceError(
+            f"No home folder for {word}; for your own, start the path with ~/"
+        ) from e
+
+
 def read_files(text: str) -> list[Attachment]:
     """Each file named in text, read in order. Every word is a path.
     Raises SourceError if any of them can't be read, so none are returned."""
-    paths = [Path(word).expanduser() for word in _tokens(text)]
+    paths = [_path(word) for word in _tokens(text)]
     return [Attachment(p.name, extract_text(p)) for p in paths]
 
 

@@ -223,6 +223,11 @@ def test_reads_file_in_home_folder(tmp_path, monkeypatch):
     assert read_files("~/notes.txt") == [Attachment("notes.txt", "Alex Doe")]
 
 
+def test_home_folder_of_an_unknown_user_is_refused():
+    with pytest.raises(SourceError, match="No home folder for ~no-such-user/x.txt"):
+        read_files("~no-such-user/x.txt")
+
+
 def test_reads_each_file_in_the_order_named(tmp_path):
     notes = tmp_path / "notes.txt"
     notes.write_text("Alex Doe", encoding="utf-8")
