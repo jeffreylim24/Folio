@@ -18,7 +18,14 @@ from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
 
 from folio.agent import Chat, ChatError
 from folio.kb import FolioState, create_folio, folio_home, folio_state, kb_path
-from folio.sources import Attachment, SourceError, read_files, with_files, words
+from folio.sources import (
+    Attachment,
+    SourceError,
+    paths_in,
+    read_files,
+    with_files,
+    words,
+)
 
 YES = ("y", "yes")
 NO = ("n", "no")
@@ -47,9 +54,21 @@ class Invalid:
     message: str
 
 
-Line = Say | Read | Invalid
+@dataclass(frozen=True)
+class Unread:
+    """/unread: the rest of the line, naming the waiting files to drop."""
 
-READ_USAGE = "to read a file, use /read <path>"
+    paths: str
+
+
+Line = Say | Read | Unread | Invalid
+
+# Command -> (the Line it makes, how to use it).
+COMMANDS = {
+    "/read": (Read, "to read a file, use /read <path>"),
+    "/unread": (Unread, "to drop a waiting file, use /unread <path>"),
+}
+KNOWN_COMMANDS = "folio knows /read <path> and /unread <path>"
 
 
 def parse_line(line: str) -> Line:
@@ -58,12 +77,19 @@ def parse_line(line: str) -> Line:
     if not line.lstrip().startswith("/"):
         return Say(line)
     command, *rest = line.split(maxsplit=1)
-    if command != "/read":
-        return Invalid(f"unknown command {command}; {READ_USAGE}")
+    if command not in COMMANDS:
+        return Invalid(f"unknown command {command}; {KNOWN_COMMANDS}")
+    make, usage = COMMANDS[command]
     paths = words(rest[0]) if rest else []
     if not paths or "" in paths:  # also '' or a lone backslash
-        return Invalid(f"/read needs a path; {READ_USAGE}")
-    return Read(rest[0])
+        return Invalid(f"{command} needs a path; {usage}")
+    return make(rest[0])
+
+
+def waiting_line(waiting: list[Attachment]) -> str:
+    """The line that lists the files waiting, by name."""
+    names = ", ".join(f.name for f in waiting)
+    return f"Waiting for your next message: {names}"
 
 
 def hold_files(paths: str, waiting: list[Attachment]) -> None:
@@ -79,8 +105,34 @@ def hold_files(paths: str, waiting: list[Attachment]) -> None:
         for f in files:
             print(f"Read {f.name} ({len(f.text):,} characters).")
     if waiting:
-        names = ", ".join(f.name for f in waiting)
-        print(f"Waiting for your next message: {names}")
+        print(waiting_line(waiting))
+
+
+def drop(
+    paths: list[Path], waiting: list[Attachment]
+) -> tuple[list[Attachment], list[Attachment]]:
+    """Split waiting into the files at one of paths and the rest: (dropped,
+    kept), each in waiting order. A file is its path, not its name, so
+    every copy of a file read twice is dropped, and a path nothing waits
+    at drops nothing."""
+    dropped = [f for f in waiting if f.path in paths]
+    kept = [f for f in waiting if f.path not in paths]
+    return dropped, kept
+
+
+def drop_files(paths: str, waiting: list[Attachment]) -> None:
+    """Take the files named in paths out of waiting and say which were
+    dropped. If a path can't be understood, show why and drop none. Then
+    list what still waits, so the result is on screen either way."""
+    try:
+        dropped, kept = drop(paths_in(paths), waiting)
+    except SourceError as e:
+        print(f"[error] {e}")
+    else:
+        waiting[:] = kept
+        if dropped:
+            print(f"Dropped {', '.join(f.name for f in dropped)}.")
+    print(waiting_line(waiting) if waiting else "No files are waiting.")
 
 
 def send_message(chat: Chat, message: str, waiting: list[Attachment]) -> None:
@@ -253,6 +305,9 @@ def main() -> None:
                 print(f"[error] {message}\n")
             case Read(paths):
                 hold_files(paths, waiting)
+                print()
+            case Unread(paths):
+                drop_files(paths, waiting)
                 print()
             case Say(message):
                 send_message(chat, message, waiting)

@@ -11,6 +11,8 @@ from folio.cli import (
     Read,
     ReadCompleter,
     Say,
+    Unread,
+    drop_files,
     hold_files,
     make_session,
     parse_line,
@@ -297,21 +299,38 @@ def test_read_without_a_path_is_invalid(line):
     )
 
 
+def test_unread_holds_the_rest_of_the_line():
+    rest = r"~/My\ CV.pdf '/y/b c.txt'"
+
+    assert parse_line(f"/unread {rest}") == Unread(rest)
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["/unread", "/unread   "]  # no word
+    + ["/unread ''", "/unread \\", "/unread a.md ''"],  # an empty word
+    ids=repr,
+)
+def test_unread_without_a_path_is_invalid(line):
+    assert parse_line(line) == Invalid(
+        "/unread needs a path; to drop a waiting file, use /unread <path>"
+    )
+
+
 @pytest.mark.parametrize(
     ("line", "word"),
     [
         ("/raed ~/a.pdf", "/raed"),
         ("/reading ~/a.pdf", "/reading"),
         ("/READ ~/a.pdf", "/READ"),
+        ("/unreads ~/a.pdf", "/unreads"),
         ("/", "/"),
     ],
 )
-def test_unknown_command_is_invalid_and_named(line, word):
-    result = parse_line(line)
-
-    assert isinstance(result, Invalid)
-    assert f"unknown command {word};" in result.message
-    assert "/read <path>" in result.message
+def test_unknown_command_is_invalid_and_names_the_commands(line, word):
+    assert parse_line(line) == Invalid(
+        f"unknown command {word}; folio knows /read <path> and /unread <path>"
+    )
 
 
 def test_dragged_path_without_read_is_not_sent_as_chat():
@@ -366,6 +385,123 @@ def test_hold_files_shows_no_list_when_nothing_waits(capsys, tmp_path):
 
     assert waiting == []
     assert "Waiting" not in capsys.readouterr().out
+
+
+# drop_files: what /unread does with the files it names.
+
+A = Attachment(Path("/docs/a.md"), "a")
+B = Attachment(Path("/docs/b.pdf"), "b")
+C = Attachment(Path("/docs/c.txt"), "c")
+
+
+def test_unread_drops_the_file_and_shows_what_still_waits(capsys):
+    waiting = [A, B]
+
+    drop_files("/docs/a.md", waiting)
+
+    assert waiting == [B]
+    assert capsys.readouterr().out == (
+        "Dropped a.md.\nWaiting for your next message: b.pdf\n"
+    )
+
+
+def test_unread_drops_several_files(capsys):
+    waiting = [A, B, C]
+
+    drop_files("/docs/b.pdf /docs/a.md", waiting)
+
+    assert waiting == [C]
+    assert capsys.readouterr().out == (
+        "Dropped a.md, b.pdf.\nWaiting for your next message: c.txt\n"
+    )
+
+
+def test_unread_finds_a_file_however_its_path_is_typed(monkeypatch, capsys, tmp_path):
+    folder = tmp_path / "Job Hunt"
+    folder.mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    cv = Attachment((folder / "My CV.pdf").resolve(), "cv")
+    waiting = [cv, B]
+
+    drop_files(r"~/Job\ Hunt/My\ CV.pdf", waiting)
+
+    assert waiting == [B]
+    assert capsys.readouterr().out.startswith("Dropped My CV.pdf.\n")
+
+
+def test_unread_of_a_file_that_is_not_waiting_only_shows_the_list(capsys):
+    waiting = [A, B]
+
+    drop_files("/docs/nope.md", waiting)
+
+    assert waiting == [A, B]
+    assert capsys.readouterr().out == "Waiting for your next message: a.md, b.pdf\n"
+
+
+def test_unread_of_the_same_path_twice_drops_it_once(capsys):
+    waiting = [A, B]
+
+    drop_files("/docs/a.md /docs/a.md", waiting)
+
+    assert waiting == [B]
+    assert capsys.readouterr().out == (
+        "Dropped a.md.\nWaiting for your next message: b.pdf\n"
+    )
+
+
+def test_unread_drops_every_copy_of_a_file_read_twice(capsys):
+    waiting = [A, B, A]
+
+    drop_files("/docs/a.md", waiting)
+
+    assert waiting == [B]
+    assert capsys.readouterr().out == (
+        "Dropped a.md, a.md.\nWaiting for your next message: b.pdf\n"
+    )
+
+
+def test_unread_tells_same_named_files_apart_by_folder(capsys):
+    old = Attachment(Path("/old/cv.pdf"), "old")
+    new = Attachment(Path("/new/cv.pdf"), "new")
+    waiting = [old, new]
+
+    drop_files("/old/cv.pdf", waiting)
+
+    assert waiting == [new]
+    assert capsys.readouterr().out == (
+        "Dropped cv.pdf.\nWaiting for your next message: cv.pdf\n"
+    )
+
+
+def test_unread_of_the_last_file_says_none_are_waiting(capsys):
+    waiting = [A]
+
+    drop_files("/docs/a.md", waiting)
+
+    assert waiting == []
+    assert capsys.readouterr().out == "Dropped a.md.\nNo files are waiting.\n"
+
+
+def test_unread_when_nothing_waits_says_so(capsys):
+    waiting = []
+
+    drop_files("/docs/a.md", waiting)
+
+    assert waiting == []
+    assert capsys.readouterr().out == "No files are waiting.\n"
+
+
+def test_unread_shows_the_error_and_drops_nothing(capsys):
+    waiting = [A]
+
+    drop_files("/docs/a.md ~no-such-user-for-folio/x", waiting)
+
+    assert waiting == [A]
+    assert capsys.readouterr().out == (
+        "[error] No home folder for ~no-such-user-for-folio/x;"
+        " for your own, start the path with ~/\n"
+        "Waiting for your next message: a.md\n"
+    )
 
 
 # send_message: one chat turn, with the files waiting from /read.
