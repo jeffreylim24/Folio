@@ -167,6 +167,16 @@ def test_file_that_is_not_really_pdf_is_refused(tmp_path, content):
         extract_text(path)
 
 
+def test_damaged_pdf_is_refused(tmp_path):
+    # A stream length that isn't a whole number: pypdf fails on it with a
+    # TypeError, not one of its own errors.
+    path = tmp_path / "damaged.pdf"
+    path.write_bytes(CV_PDF.read_bytes().replace(b"/Length 80", b"/Length 8."))
+
+    with pytest.raises(SourceError, match="damaged.pdf isn't a readable PDF"):
+        extract_text(path)
+
+
 def test_reads_pdf_locked_only_against_editing(tmp_path):
     # AES with an empty user password: anyone can open it, but pypdf needs
     # the cryptography package (the pypdf[crypto] extra) to decrypt it.
