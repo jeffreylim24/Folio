@@ -32,18 +32,26 @@ def _read_docx(path: Path) -> str:
     # can't open as "not found", and extract_text has the better message.
     with path.open("rb") as file:
         try:
-            document = docx.Document(file)
-            lines = []
-            for block in document.iter_inner_content():
-                if isinstance(block, Table):
-                    lines += [
-                        " | ".join(c.text for c in row.cells) for row in block.rows
-                    ]
-                else:
-                    lines.append(block.text)
+            lines = _docx_lines(docx.Document(file))
         except Exception as e:
             raise SourceError(f"{path} isn't a readable Word file") from e
     return "\n".join(lines)
+
+
+def _docx_lines(container) -> list[str]:
+    # A document or a table cell: paragraphs are lines, a table's rows are
+    # " | " lines. A cell is read the same way, so a table nested in a cell
+    # keeps its text, in order.
+    lines = []
+    for block in container.iter_inner_content():
+        if isinstance(block, Table):
+            lines += [
+                " | ".join("\n".join(_docx_lines(c)) for c in row.cells)
+                for row in block.rows
+            ]
+        else:
+            lines.append(block.text)
+    return lines
 
 
 def _read_pdf(path: Path) -> str:

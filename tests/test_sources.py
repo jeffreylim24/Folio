@@ -119,6 +119,39 @@ def test_reads_docx_tables_in_document_order(tmp_path):
     )
 
 
+def test_reads_tables_nested_in_docx_cells(tmp_path):
+    document = docx.Document()
+    document.add_paragraph("Experience")
+    table = document.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "2021-2023"
+    cell = table.cell(0, 1)
+    cell.text = "Analyst, Example Co"
+    # python-docx follows the nested table with an empty paragraph, as Word
+    # does; it reads as a blank line.
+    nested = cell.add_table(rows=2, cols=2)
+    nested.cell(0, 0).text = "Tools"
+    nested.cell(0, 1).text = "SQL, Python"
+    nested.cell(1, 0).text = "Team"
+    nested.cell(1, 1).text = "5 people"
+    cell.add_paragraph("Promoted in 2022")
+    table.cell(1, 0).text = "2019-2021"
+    table.cell(1, 1).text = "Intern, Sample Ltd"
+    document.add_paragraph("Education")
+    path = tmp_path / "nested.docx"
+    document.save(path)
+
+    assert extract_text(path) == (
+        "Experience\n"
+        "2021-2023 | Analyst, Example Co\n"
+        "Tools | SQL, Python\n"
+        "Team | 5 people\n"
+        "\n"
+        "Promoted in 2022\n"
+        "2019-2021 | Intern, Sample Ltd\n"
+        "Education"
+    )
+
+
 def test_damaged_docx_is_refused(tmp_path):
     # A cell that continues a merge from a row above, in the first row:
     # the file opens, and python-docx fails with a ValueError on its cells.
