@@ -97,8 +97,9 @@ Waiting for your next message: My CV.pdf
   around it; dragging and Tab do this for you. `~` is your home folder,
   and other relative paths start from the folder you ran folio in.
 - Name several files on one line, or use `/read` more than once: every
-  file waits and goes with your next message, in order. If that message
-  fails with an error, they wait for the one after.
+  file waits and goes with your next message, in order. A file that's
+  already waiting is held once. If that message fails with an error,
+  they wait for the one after.
 - If any file can't be read (missing, an unsupported type, a
   password-protected PDF, a scan with no text), folio says why and holds
   none of the files from that line.
@@ -120,8 +121,7 @@ Waiting for your next message: notes.md
   path. Typing the start of a name or a path narrows the list.
 - Paths are written as for `/read`, and you can name several on one line.
   A file is known by its path, so of two files named `cv.pdf` in different
-  folders only the one you name is dropped. A file read twice is dropped
-  in one go.
+  folders only the one you name is dropped.
 - Naming a file that isn't waiting does nothing. Either way, folio then
   shows what's still waiting, or `No files are waiting.`
 

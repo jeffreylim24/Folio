@@ -94,16 +94,18 @@ def waiting_line(waiting: list[Attachment]) -> str:
 
 def hold_files(paths: str, waiting: list[Attachment]) -> None:
     """Read the files named in paths and add them to waiting, saying so for
-    each. If any can't be read, show why and add none of them. Then list
-    everything waiting, so earlier /reads aren't forgotten."""
+    each. A file already waiting, or named twice, is silently held once. If
+    any can't be read, show why and add none of them. Then list everything
+    waiting, so earlier /reads aren't forgotten."""
     try:
         files = read_files(paths)
     except SourceError as e:
         print(f"[error] {e}")
     else:
-        waiting += files
         for f in files:
-            print(f"Read {f.name} ({len(f.text):,} characters).")
+            if f.path not in {w.path for w in waiting}:
+                waiting.append(f)
+                print(f"Read {f.name} ({len(f.text):,} characters).")
     if waiting:
         print(waiting_line(waiting))
 
@@ -112,9 +114,8 @@ def drop(
     paths: list[Path], waiting: list[Attachment]
 ) -> tuple[list[Attachment], list[Attachment]]:
     """Split waiting into the files at one of paths and the rest: (dropped,
-    kept), each in waiting order. A file is its path, not its name, so
-    every copy of a file read twice is dropped, and a path nothing waits
-    at drops nothing."""
+    kept), each in waiting order. A file is its path, not its name, and a
+    path nothing waits at drops nothing."""
     dropped = [f for f in waiting if f.path in paths]
     kept = [f for f in waiting if f.path not in paths]
     return dropped, kept
@@ -207,9 +208,9 @@ class FileCompleter(Completer):
             )
 
     def _waiting_files(self, word: str, typed: int) -> Iterable[Completion]:
-        # Each waiting file once, by name with its path beside it, if the
-        # word starts its name or its path. Choosing one replaces the word.
-        for path in dict.fromkeys(f.path for f in self._waiting):
+        # Each waiting file, by name with its path beside it, if the word
+        # starts its name or its path. Choosing one replaces the word.
+        for path in (f.path for f in self._waiting):
             shown = _home_path(path)
             if any(s.startswith(word) for s in (path.name, shown, str(path))):
                 yield Completion(

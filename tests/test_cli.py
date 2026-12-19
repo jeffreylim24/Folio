@@ -378,6 +378,45 @@ def test_hold_files_shows_the_error_and_holds_nothing(capsys, tmp_path):
     assert out.endswith("\nWaiting for your next message: earlier.txt\n")
 
 
+def test_hold_files_silently_skips_a_file_already_waiting(capsys, tmp_path):
+    (tmp_path / "a.txt").write_text("a")
+    (tmp_path / "b.md").write_text("b")
+    waiting = [Attachment(tmp_path / "a.txt", "a")]
+
+    hold_files(f"{tmp_path / 'a.txt'} {tmp_path / 'b.md'}", waiting)
+
+    assert waiting == [
+        Attachment(tmp_path / "a.txt", "a"),
+        Attachment(tmp_path / "b.md", "b"),
+    ]
+    assert capsys.readouterr().out == (
+        "Read b.md (1 characters).\nWaiting for your next message: a.txt, b.md\n"
+    )
+
+
+def test_hold_files_holds_a_file_named_twice_on_a_line_once(capsys, tmp_path):
+    (tmp_path / "a.txt").write_text("a")
+    waiting = []
+
+    hold_files(f"{tmp_path / 'a.txt'} {tmp_path / 'a.txt'}", waiting)
+
+    assert waiting == [Attachment(tmp_path / "a.txt", "a")]
+    assert capsys.readouterr().out == (
+        "Read a.txt (1 characters).\nWaiting for your next message: a.txt\n"
+    )
+
+
+def test_a_file_typed_another_way_is_the_same_file(monkeypatch, tmp_path):
+    (tmp_path / "a.txt").write_text("a")
+    monkeypatch.chdir(tmp_path)
+    waiting = []
+
+    hold_files("a.txt", waiting)
+    hold_files(f"./a.txt {tmp_path / 'a.txt'}", waiting)
+
+    assert waiting == [Attachment(tmp_path / "a.txt", "a")]
+
+
 def test_hold_files_shows_no_list_when_nothing_waits(capsys, tmp_path):
     waiting = []
 
@@ -446,17 +485,6 @@ def test_unread_of_the_same_path_twice_drops_it_once(capsys):
     assert waiting == [B]
     assert capsys.readouterr().out == (
         "Dropped a.md.\nWaiting for your next message: b.pdf\n"
-    )
-
-
-def test_unread_drops_every_copy_of_a_file_read_twice(capsys):
-    waiting = [A, B, A]
-
-    drop_files("/docs/a.md", waiting)
-
-    assert waiting == [B]
-    assert capsys.readouterr().out == (
-        "Dropped a.md, a.md.\nWaiting for your next message: b.pdf\n"
     )
 
 
@@ -718,12 +746,6 @@ def test_same_named_files_are_told_apart_by_their_paths(docs):
         ("My CV.pdf", "~/My CV.pdf"),
         ("My CV.pdf", "~/notes/My CV.pdf"),
     ]
-
-
-def test_a_file_read_twice_is_offered_once(docs):
-    waiting = waiting_at(docs, "notes.md", "notes.md")
-
-    assert offered("/unread ", waiting) == [("notes.md", "~/notes.md")]
 
 
 def test_a_file_outside_the_home_folder_is_offered_by_its_full_path(docs, monkeypatch):
