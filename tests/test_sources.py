@@ -119,6 +119,39 @@ def test_reads_docx_tables_in_document_order(tmp_path):
     )
 
 
+def test_reads_tables_nested_in_docx_cells(tmp_path):
+    document = docx.Document()
+    document.add_paragraph("Experience")
+    table = document.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "2021-2023"
+    cell = table.cell(0, 1)
+    cell.text = "Analyst, Example Co"
+    # python-docx follows the nested table with an empty paragraph, as Word
+    # does; it reads as a blank line.
+    nested = cell.add_table(rows=2, cols=2)
+    nested.cell(0, 0).text = "Tools"
+    nested.cell(0, 1).text = "SQL, Python"
+    nested.cell(1, 0).text = "Team"
+    nested.cell(1, 1).text = "5 people"
+    cell.add_paragraph("Promoted in 2022")
+    table.cell(1, 0).text = "2019-2021"
+    table.cell(1, 1).text = "Intern, Sample Ltd"
+    document.add_paragraph("Education")
+    path = tmp_path / "nested.docx"
+    document.save(path)
+
+    assert extract_text(path) == (
+        "Experience\n"
+        "2021-2023 | Analyst, Example Co\n"
+        "Tools | SQL, Python\n"
+        "Team | 5 people\n"
+        "\n"
+        "Promoted in 2022\n"
+        "2019-2021 | Intern, Sample Ltd\n"
+        "Education"
+    )
+
+
 def test_damaged_docx_is_refused(tmp_path):
     # A cell that continues a merge from a row above, in the first row:
     # the file opens, and python-docx fails with a ValueError on its cells.
@@ -222,7 +255,7 @@ def test_reads_file_named_by_absolute_path(tmp_path):
     path.write_text("Alex Doe\nData Analyst at Example Co", encoding="utf-8")
 
     assert read_files(str(path)) == [
-        Attachment("notes.txt", "Alex Doe\nData Analyst at Example Co")
+        Attachment(path, "Alex Doe\nData Analyst at Example Co")
     ]
 
 
@@ -230,9 +263,7 @@ def test_reads_path_with_backslash_escaped_spaces(tmp_path):
     path = tmp_path / "My CV.txt"
     path.write_text("Alex Doe", encoding="utf-8")
 
-    assert read_files(str(path).replace(" ", "\\ ")) == [
-        Attachment("My CV.txt", "Alex Doe")
-    ]
+    assert read_files(str(path).replace(" ", "\\ ")) == [Attachment(path, "Alex Doe")]
 
 
 @pytest.mark.parametrize("quote", ["'", '"'])
@@ -240,7 +271,7 @@ def test_reads_quoted_path(tmp_path, quote):
     path = tmp_path / "My CV.txt"
     path.write_text("Alex Doe", encoding="utf-8")
 
-    assert read_files(f"{quote}{path}{quote}") == [Attachment("My CV.txt", "Alex Doe")]
+    assert read_files(f"{quote}{path}{quote}") == [Attachment(path, "Alex Doe")]
 
 
 def test_apostrophe_inside_a_quoted_path_does_not_end_it(tmp_path):
@@ -250,8 +281,8 @@ def test_apostrophe_inside_a_quoted_path_does_not_end_it(tmp_path):
     cv.write_text("Data Analyst at Example Co", encoding="utf-8")
 
     assert read_files(f"'{notes}' {cv}") == [
-        Attachment("Alex's notes.txt", "Alex Doe"),
-        Attachment("cv.txt", "Data Analyst at Example Co"),
+        Attachment(notes, "Alex Doe"),
+        Attachment(cv, "Data Analyst at Example Co"),
     ]
 
 
@@ -259,7 +290,7 @@ def test_reads_file_in_home_folder(tmp_path, monkeypatch):
     (tmp_path / "notes.txt").write_text("Alex Doe", encoding="utf-8")
     monkeypatch.setenv("HOME", str(tmp_path))
 
-    assert read_files("~/notes.txt") == [Attachment("notes.txt", "Alex Doe")]
+    assert read_files("~/notes.txt") == [Attachment(tmp_path / "notes.txt", "Alex Doe")]
 
 
 def test_home_folder_of_an_unknown_user_is_refused():
@@ -274,8 +305,8 @@ def test_reads_each_file_in_the_order_named(tmp_path):
     cv.write_text("Data Analyst at Example Co", encoding="utf-8")
 
     assert read_files(f"{notes} {cv}") == [
-        Attachment("notes.txt", "Alex Doe"),
-        Attachment("cv.txt", "Data Analyst at Example Co"),
+        Attachment(notes, "Alex Doe"),
+        Attachment(cv, "Data Analyst at Example Co"),
     ]
 
 
@@ -284,15 +315,6 @@ def test_word_that_is_not_a_file_is_refused(tmp_path, monkeypatch):
 
     with pytest.raises(SourceError, match="and/or"):
         read_files("and/or")
-
-
-@pytest.mark.parametrize("text", ["", "  ", "\\", "''", '""', "{notes} ''"], ids=repr)
-def test_text_that_names_no_path_is_refused(tmp_path, text):
-    notes = tmp_path / "notes.txt"
-    notes.write_text("Alex Doe", encoding="utf-8")
-
-    with pytest.raises(SourceError, match="needs a path"):
-        read_files(text.format(notes=notes))
 
 
 def test_one_unreadable_file_refuses_them_all(tmp_path):
@@ -309,8 +331,8 @@ def test_message_without_files_is_unchanged():
 
 def test_files_follow_the_message_in_labelled_blocks():
     files = [
-        Attachment("notes.txt", "Alex Doe"),
-        Attachment("cv.txt", "Data Analyst at Example Co"),
+        Attachment(Path("/docs/notes.txt"), "Alex Doe"),
+        Attachment(Path("/docs/cv.txt"), "Data Analyst at Example Co"),
     ]
 
     assert with_files("What stands out?", files) == (
@@ -318,3 +340,17 @@ def test_files_follow_the_message_in_labelled_blocks():
         '<file name="notes.txt">\nAlex Doe\n</file>\n\n'
         '<file name="cv.txt">\nData Analyst at Example Co\n</file>'
     )
+
+
+def test_a_waiting_file_remembers_its_path_however_it_was_typed(tmp_path, monkeypatch):
+    notes = tmp_path / "Job Hunt" / "notes.txt"
+    notes.parent.mkdir()
+    notes.write_text("Alex Doe", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(notes.parent)
+
+    typed = f"'{notes}' ~/Job\\ Hunt/notes.txt ./notes.txt '../Job Hunt/notes.txt'"
+    files = read_files(typed)
+
+    assert [f.path for f in files] == [notes] * 4
+    assert [f.name for f in files] == ["notes.txt"] * 4

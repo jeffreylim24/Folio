@@ -32,18 +32,26 @@ def _read_docx(path: Path) -> str:
     # can't open as "not found", and extract_text has the better message.
     with path.open("rb") as file:
         try:
-            document = docx.Document(file)
-            lines = []
-            for block in document.iter_inner_content():
-                if isinstance(block, Table):
-                    lines += [
-                        " | ".join(c.text for c in row.cells) for row in block.rows
-                    ]
-                else:
-                    lines.append(block.text)
+            lines = _docx_lines(docx.Document(file))
         except Exception as e:
             raise SourceError(f"{path} isn't a readable Word file") from e
     return "\n".join(lines)
+
+
+def _docx_lines(container) -> list[str]:
+    # A document or a table cell: paragraphs are lines, a table's rows are
+    # " | " lines. A cell is read the same way, so a table nested in a cell
+    # keeps its text, in order.
+    lines = []
+    for block in container.iter_inner_content():
+        if isinstance(block, Table):
+            lines += [
+                " | ".join("\n".join(_docx_lines(c)) for c in row.cells)
+                for row in block.rows
+            ]
+        else:
+            lines.append(block.text)
+    return lines
 
 
 def _read_pdf(path: Path) -> str:
@@ -101,10 +109,15 @@ def extract_text(path: Path) -> str:
 
 @dataclass(frozen=True)
 class Attachment:
-    """A file's name and the text read from it, waiting to go to the model."""
+    """A file and the text read from it, waiting to go to the model. The
+    path is resolved, so it is the same however the file was named."""
 
-    name: str
+    path: Path
     text: str
+
+    @property
+    def name(self) -> str:
+        return self.path.name
 
 
 # A word: text in matching quotes, or else a run of backslash-escaped and
@@ -115,7 +128,7 @@ class Attachment:
 _TOKEN = re.compile(r"""(['"])(?P<quoted>.*?)\1(?=\s|$)|(?P<plain>(?:\\.|[^\s\\])+)""")
 
 
-def _tokens(text: str) -> list[str]:
+def words(text: str) -> list[str]:
     """The words of text, without their quotes or escaping backslashes."""
     words = []
     for m in _TOKEN.finditer(text):
@@ -127,24 +140,26 @@ def _tokens(text: str) -> list[str]:
 
 
 def _path(word: str) -> Path:
-    """The path a word names, with ~ and ~user expanded."""
+    """The path a word names: ~ and ~user expanded, then made absolute,
+    with symlinks, . and .. resolved."""
     try:
-        return Path(word).expanduser()
+        return Path(word).expanduser().resolve()
     except RuntimeError as e:  # ~user, and there's no such user
         raise SourceError(
             f"No home folder for {word}; for your own, start the path with ~/"
         ) from e
 
 
+def paths_in(text: str) -> list[Path]:
+    """The path each word of text names, in order, resolved. Raises
+    SourceError for a ~user that doesn't exist."""
+    return [_path(word) for word in words(text)]
+
+
 def read_files(text: str) -> list[Attachment]:
     """Each file named in text, read in order. Every word is a path.
-    Raises SourceError if any of them can't be read, so none are returned,
-    or if text names no path at all (nothing, a lone backslash, '')."""
-    words = _tokens(text)
-    if not words or "" in words:
-        raise SourceError("/read needs a path")
-    paths = [_path(word) for word in words]
-    return [Attachment(p.name, extract_text(p)) for p in paths]
+    Raises SourceError if any of them can't be read, so none are returned."""
+    return [Attachment(p, extract_text(p)) for p in paths_in(text)]
 
 
 def with_files(message: str, files: list[Attachment]) -> str:

@@ -18,7 +18,14 @@ from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
 
 from folio.agent import Chat, ChatError
 from folio.kb import FolioState, create_folio, folio_home, folio_state, kb_path
-from folio.sources import Attachment, SourceError, read_files, with_files
+from folio.sources import (
+    Attachment,
+    SourceError,
+    paths_in,
+    read_files,
+    with_files,
+    words,
+)
 
 YES = ("y", "yes")
 NO = ("n", "no")
@@ -47,9 +54,21 @@ class Invalid:
     message: str
 
 
-Line = Say | Read | Invalid
+@dataclass(frozen=True)
+class Unread:
+    """/unread: the rest of the line, naming the waiting files to drop."""
 
-READ_USAGE = "to read a file, use /read <path>"
+    paths: str
+
+
+Line = Say | Read | Unread | Invalid
+
+# Command -> (the Line it makes, how to use it).
+COMMANDS = {
+    "/read": (Read, "to read a file, use /read <path>"),
+    "/unread": (Unread, "to drop a waiting file, use /unread <path>"),
+}
+KNOWN_COMMANDS = "folio knows /read <path> and /unread <path>"
 
 
 def parse_line(line: str) -> Line:
@@ -58,28 +77,66 @@ def parse_line(line: str) -> Line:
     if not line.lstrip().startswith("/"):
         return Say(line)
     command, *rest = line.split(maxsplit=1)
-    if command != "/read":
-        return Invalid(f"unknown command {command}; {READ_USAGE}")
-    if not rest:
-        return Invalid(f"/read needs a path; {READ_USAGE}")
-    return Read(rest[0])
+    if command not in COMMANDS:
+        return Invalid(f"unknown command {command}; {KNOWN_COMMANDS}")
+    make, usage = COMMANDS[command]
+    paths = words(rest[0]) if rest else []
+    if not paths or "" in paths:  # also '' or a lone backslash
+        return Invalid(f"{command} needs a path; {usage}")
+    return make(rest[0])
+
+
+def waiting_line(waiting: list[Attachment]) -> str:
+    """The line that lists the files waiting, by name."""
+    names = ", ".join(f.name for f in waiting)
+    return f"Waiting for your next message: {names}"
 
 
 def hold_files(paths: str, waiting: list[Attachment]) -> None:
     """Read the files named in paths and add them to waiting, saying so for
-    each. If any can't be read, show why and add none of them. Then list
-    everything waiting, so earlier /reads aren't forgotten."""
+    each. A file already waiting, or named twice, is silently held once. If
+    any can't be read, or Ctrl-C stops the reading, say so and add none of
+    them. Then list everything waiting, so earlier /reads aren't
+    forgotten."""
     try:
         files = read_files(paths)
+    except KeyboardInterrupt:
+        print("[interrupted]")  # Ctrl-C stops a slow read, not folio
     except SourceError as e:
         print(f"[error] {e}")
     else:
-        waiting += files
         for f in files:
-            print(f"Read {f.name} ({len(f.text):,} characters).")
+            if f.path not in {w.path for w in waiting}:
+                waiting.append(f)
+                print(f"Read {f.name} ({len(f.text):,} characters).")
     if waiting:
-        names = ", ".join(f.name for f in waiting)
-        print(f"Waiting for your next message: {names}")
+        print(waiting_line(waiting))
+
+
+def drop(
+    paths: list[Path], waiting: list[Attachment]
+) -> tuple[list[Attachment], list[Attachment]]:
+    """Split waiting into the files at one of paths and the rest: (dropped,
+    kept), each in waiting order. A file is its path, not its name, and a
+    path nothing waits at drops nothing."""
+    dropped = [f for f in waiting if f.path in paths]
+    kept = [f for f in waiting if f.path not in paths]
+    return dropped, kept
+
+
+def drop_files(paths: str, waiting: list[Attachment]) -> None:
+    """Take the files named in paths out of waiting and say which were
+    dropped. If a path can't be understood, show why and drop none. Then
+    list what still waits, so the result is on screen either way."""
+    try:
+        dropped, kept = drop(paths_in(paths), waiting)
+    except SourceError as e:
+        print(f"[error] {e}")
+    else:
+        waiting[:] = kept
+        if dropped:
+            print(f"Dropped {', '.join(f.name for f in dropped)}.")
+    print(waiting_line(waiting) if waiting else "No files are waiting.")
 
 
 def send_message(chat: Chat, message: str, waiting: list[Attachment]) -> None:
@@ -98,35 +155,73 @@ def send_message(chat: Chat, message: str, waiting: list[Attachment]) -> None:
     print("\n")
 
 
-# A /read line up to the cursor: /read, then paths made of escaped or
-# non-space characters, ending in the path being typed (empty after a space).
-# A trailing lone backslash doesn't match: the escape isn't finished.
-_READ_LINE = re.compile(
-    r"\s*/read(?:\s+(?:\\.|[^\s\\])+)*\s+(?P<word>(?:\\.|[^\s\\])*)"
+# A /read or /unread line up to the cursor: the command, then paths made of
+# escaped or non-space characters, ending in the path being typed (empty
+# after a space). A trailing lone backslash doesn't match: the escape isn't
+# finished.
+_PATHS_LINE = re.compile(
+    r"\s*(?P<command>/read|/unread)(?:\s+(?:\\.|[^\s\\])+)*\s+"
+    r"(?P<word>(?:\\.|[^\s\\])*)"
 )
 
 
-class ReadCompleter(Completer):
-    """Completes file paths after /read, written the way /read reads them:
-    ~ expanded, spaces escaped with a backslash. Completes nothing else."""
+def _escaped(path: str) -> str:
+    """path written the way /read and /unread read it: spaces and
+    backslashes escaped with a backslash."""
+    return re.sub(r"([\s\\])", r"\\\1", path)
 
-    def __init__(self) -> None:
+
+def _home_path(path: Path) -> str:
+    """path as it would be typed: ~ for the home folder, if it is in it."""
+    home = Path.home().resolve()
+    return f"~/{path.relative_to(home)}" if path.is_relative_to(home) else str(path)
+
+
+class FileCompleter(Completer):
+    """Completes file paths after /read and /unread, written the way they
+    read them: ~ for the home folder, spaces escaped with a backslash. After
+    /read it offers files on disk; after /unread, the files waiting.
+    Completes nothing else."""
+
+    def __init__(self, waiting: list[Attachment]) -> None:
         self._paths = PathCompleter(expanduser=True)
+        self._waiting = waiting  # the list main keeps, so always current
 
     def get_completions(
         self, document: Document, complete_event: CompleteEvent
     ) -> Iterable[Completion]:
-        line = _READ_LINE.fullmatch(document.text_before_cursor)
+        line = _PATHS_LINE.fullmatch(document.text_before_cursor)
         if line is None:
             return
-        # PathCompleter reads its whole document as one plain path.
         word = re.sub(r"\\(.)", r"\1", line["word"])
+        if line["command"] == "/read":
+            yield from self._on_disk(word, complete_event)
+        else:
+            yield from self._waiting_files(word, typed=len(line["word"]))
+
+    def _on_disk(
+        self, word: str, complete_event: CompleteEvent
+    ) -> Iterable[Completion]:
+        # PathCompleter reads its whole document as one plain path.
         for c in self._paths.get_completions(Document(word), complete_event):
             yield Completion(
-                re.sub(r"([\s\\])", r"\\\1", c.text),
+                _escaped(c.text),
                 start_position=c.start_position,
                 display=c.display,
             )
+
+    def _waiting_files(self, word: str, typed: int) -> Iterable[Completion]:
+        # Each waiting file, by name with its path beside it, if the word
+        # starts its name or its path. Choosing one replaces the word.
+        for path in (f.path for f in self._waiting):
+            shown = _home_path(path)
+            if any(s.startswith(word) for s in (path.name, shown, str(path))):
+                yield Completion(
+                    _escaped(shown),
+                    start_position=-typed,
+                    display=path.name,
+                    display_meta=shown,
+                )
 
 
 def confirm(question: str) -> bool:
@@ -233,8 +328,8 @@ def main() -> None:
     except ChatError as e:
         sys.exit(f"folio: {e}")
 
-    session = make_session(ReadCompleter())
     waiting: list[Attachment] = []  # files from /read, sent with the next message
+    session = make_session(FileCompleter(waiting))
 
     while True:
         try:
@@ -252,6 +347,9 @@ def main() -> None:
                 print(f"[error] {message}\n")
             case Read(paths):
                 hold_files(paths, waiting)
+                print()
+            case Unread(paths):
+                drop_files(paths, waiting)
                 print()
             case Say(message):
                 send_message(chat, message, waiting)

@@ -26,7 +26,10 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models import Model, infer_model
 
-DEFAULT_MODEL = "anthropic:claude-sonnet-5-5"
+# Haiku for now: manual runs don't need Sonnet, and Haiku is cheaper. Back
+# to anthropic:claude-sonnet-5-5 when the ingest needs the model to do
+# real work.
+DEFAULT_MODEL = "anthropic:claude-haiku-5-5"
 
 # What to tell the user for each kind of failed request. The first
 # matching type wins; anything unlisted falls back to the raw message.
