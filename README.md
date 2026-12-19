@@ -7,9 +7,9 @@ descriptions.
 
 > **Status: early.** The terminal chat works: `folio` holds an ongoing,
 > streamed conversation with Claude, finds or creates the folder for your
-> knowledge base, and reads files into the chat with `/read`. It doesn't
-> fill the knowledge base yet; a first ingest is next. The design is in
-> [docs/design.md](docs/design.md).
+> knowledge base, and reads files into the chat with `/read` (and drops
+> them with `/unread`). It doesn't fill the knowledge base yet; a first
+> ingest is next. The design is in [docs/design.md](docs/design.md).
 
 ## Why
 
@@ -71,7 +71,7 @@ didn't create it, folio refuses to use it rather than write into it.
 | --- | --- |
 | Enter | Send |
 | `\` then Enter, Ctrl+J, or Esc then Enter | New line |
-| Tab | Complete a file path after `/read` |
+| Tab | Complete a file path after `/read`, or a waiting file after `/unread` |
 | Ctrl-C | Stop the reply, or clear what you're typing |
 | Ctrl-D | Quit |
 
@@ -105,6 +105,25 @@ Waiting for your next message: My CV.pdf
 - Folio never looks for paths in ordinary chat. A line starting with `/`
   is a command, so a mistyped one (`/raed`) is shown as an error, not
   sent.
+
+To drop a file that's waiting (the wrong one, or one too big to send),
+use `/unread` with its path:
+
+```
+> /unread ~/Documents/Job\ Hunt/My\ CV.pdf
+Dropped My CV.pdf.
+Waiting for your next message: notes.md
+```
+
+- Press Tab after `/unread ` to choose from the files waiting: each is
+  shown by name with its path beside it, and choosing one fills in the
+  path. Typing the start of a name or a path narrows the list.
+- Paths are written as for `/read`, and you can name several on one line.
+  A file is known by its path, so of two files named `cv.pdf` in different
+  folders only the one you name is dropped. A file read twice is dropped
+  in one go.
+- Naming a file that isn't waiting does nothing. Either way, folio then
+  shows what's still waiting, or `No files are waiting.`
 
 ## Privacy
 
