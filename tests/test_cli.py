@@ -7,9 +7,9 @@ from prompt_toolkit.document import Document
 
 from folio.agent import ChatError
 from folio.cli import (
+    FileCompleter,
     Invalid,
     Read,
-    ReadCompleter,
     Say,
     Unread,
     drop_files,
@@ -556,7 +556,7 @@ def test_send_message_clears_the_files_when_interrupted(capsys):
     assert capsys.readouterr().out == "Hel\n[interrupted]\n\n"
 
 
-# ReadCompleter: file paths offered while typing a /read line.
+# FileCompleter: file paths offered while typing a /read or /unread line.
 
 
 @pytest.fixture
@@ -574,7 +574,7 @@ def docs(monkeypatch, tmp_path):
 
 def completions(text):
     """What would be inserted at the end of text, one entry per choice."""
-    found = ReadCompleter().get_completions(Document(text), CompleteEvent())
+    found = FileCompleter([]).get_completions(Document(text), CompleteEvent())
     return [c.text for c in found]
 
 
@@ -590,6 +590,9 @@ def test_read_completes_the_rest_of_a_file_name(docs):
         "/reading no",
         "/raed no",
         "tell me about /read no",
+        "/unread",
+        "/unreading no",
+        "tell me about /unread no",
     ],
 )
 def test_nothing_is_completed_outside_a_read_line(docs, text):
@@ -634,12 +637,111 @@ def test_leading_spaces_before_read_are_ignored(docs):
 def test_only_the_text_before_the_cursor_is_completed(docs):
     document = Document("/read no ~/Job", cursor_position=len("/read no"))
 
-    found = ReadCompleter().get_completions(document, CompleteEvent())
+    found = FileCompleter([]).get_completions(document, CompleteEvent())
 
     assert [c.text for c in found] == ["tes.md"]
 
 
 def test_the_session_completes_with_the_completer_it_is_given():
-    completer = ReadCompleter()
+    completer = FileCompleter([])
 
     assert make_session(completer).completer is completer
+
+
+# After /unread, the files waiting are offered, not the disk.
+
+
+def waiting_at(docs, *names):
+    """Files waiting, read from these names in docs (text left empty)."""
+    return [Attachment((docs / name).resolve(), "") for name in names]
+
+
+def offered(text, waiting):
+    """Each choice offered at the end of text: (name shown, path beside it)."""
+    found = FileCompleter(waiting).get_completions(Document(text), CompleteEvent())
+    return [(c.display_text, c.display_meta_text) for c in found]
+
+
+def chosen(text, waiting):
+    """The line as it would read after taking each choice offered."""
+    found = FileCompleter(waiting).get_completions(Document(text), CompleteEvent())
+    return [text[: len(text) + c.start_position] + c.text for c in found]
+
+
+def test_unread_offers_each_waiting_file_by_name_with_its_path(docs):
+    waiting = waiting_at(docs, "notes.md", "My CV.pdf")
+
+    assert offered("/unread ", waiting) == [
+        ("notes.md", "~/notes.md"),
+        ("My CV.pdf", "~/My CV.pdf"),
+    ]
+
+
+def test_choosing_a_waiting_file_inserts_its_whole_path_escaped(docs):
+    waiting = waiting_at(docs, "Job Hunt/cv.docx")
+
+    assert chosen("/unread ", waiting) == [r"/unread ~/Job\ Hunt/cv.docx"]
+
+
+def test_unread_narrows_by_file_name(docs):
+    waiting = waiting_at(docs, "notes.md", "My CV.pdf")
+
+    assert chosen("/unread My", waiting) == [r"/unread ~/My\ CV.pdf"]
+
+
+def test_unread_narrows_by_path(docs):
+    waiting = waiting_at(docs, "notes.md", "Job Hunt/cv.docx")
+
+    assert chosen(r"/unread ~/Job\ H", waiting) == [r"/unread ~/Job\ Hunt/cv.docx"]
+
+
+def test_unread_narrows_by_absolute_path(docs):
+    waiting = waiting_at(docs, "notes.md", "Job Hunt/cv.docx")
+
+    assert chosen(f"/unread {docs}/no", waiting) == ["/unread ~/notes.md"]
+
+
+def test_unread_completes_the_second_path_on_the_line(docs):
+    waiting = waiting_at(docs, "notes.md", "My CV.pdf")
+
+    assert chosen("/unread ~/notes.md M", waiting) == [
+        r"/unread ~/notes.md ~/My\ CV.pdf"
+    ]
+
+
+def test_same_named_files_are_told_apart_by_their_paths(docs):
+    (docs / "notes").mkdir()
+    (docs / "notes" / "My CV.pdf").write_text("")
+    waiting = waiting_at(docs, "My CV.pdf", "notes/My CV.pdf")
+
+    assert offered("/unread ", waiting) == [
+        ("My CV.pdf", "~/My CV.pdf"),
+        ("My CV.pdf", "~/notes/My CV.pdf"),
+    ]
+
+
+def test_a_file_read_twice_is_offered_once(docs):
+    waiting = waiting_at(docs, "notes.md", "notes.md")
+
+    assert offered("/unread ", waiting) == [("notes.md", "~/notes.md")]
+
+
+def test_a_file_outside_the_home_folder_is_offered_by_its_full_path(docs, monkeypatch):
+    waiting = waiting_at(docs, "My CV.pdf")
+    monkeypatch.setenv("HOME", str(docs / "Job Hunt"))
+
+    assert chosen("/unread ", waiting) == [rf"/unread {docs}/My\ CV.pdf"]
+
+
+def test_unread_offers_nothing_when_nothing_is_waiting(docs):
+    assert offered("/unread ", []) == []
+
+
+def test_unread_offers_files_dropped_or_added_since_it_was_made(docs):
+    waiting = []
+    completer = FileCompleter(waiting)
+    waiting += waiting_at(docs, "notes.md")
+
+    found = completer.get_completions(Document("/unread "), CompleteEvent())
+
+    assert [c.display_text for c in found] == ["notes.md"]

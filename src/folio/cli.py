@@ -151,35 +151,73 @@ def send_message(chat: Chat, message: str, waiting: list[Attachment]) -> None:
     print("\n")
 
 
-# A /read line up to the cursor: /read, then paths made of escaped or
-# non-space characters, ending in the path being typed (empty after a space).
-# A trailing lone backslash doesn't match: the escape isn't finished.
-_READ_LINE = re.compile(
-    r"\s*/read(?:\s+(?:\\.|[^\s\\])+)*\s+(?P<word>(?:\\.|[^\s\\])*)"
+# A /read or /unread line up to the cursor: the command, then paths made of
+# escaped or non-space characters, ending in the path being typed (empty
+# after a space). A trailing lone backslash doesn't match: the escape isn't
+# finished.
+_PATHS_LINE = re.compile(
+    r"\s*(?P<command>/read|/unread)(?:\s+(?:\\.|[^\s\\])+)*\s+"
+    r"(?P<word>(?:\\.|[^\s\\])*)"
 )
 
 
-class ReadCompleter(Completer):
-    """Completes file paths after /read, written the way /read reads them:
-    ~ expanded, spaces escaped with a backslash. Completes nothing else."""
+def _escaped(path: str) -> str:
+    """path written the way /read and /unread read it: spaces and
+    backslashes escaped with a backslash."""
+    return re.sub(r"([\s\\])", r"\\\1", path)
 
-    def __init__(self) -> None:
+
+def _home_path(path: Path) -> str:
+    """path as it would be typed: ~ for the home folder, if it is in it."""
+    home = Path.home().resolve()
+    return f"~/{path.relative_to(home)}" if path.is_relative_to(home) else str(path)
+
+
+class FileCompleter(Completer):
+    """Completes file paths after /read and /unread, written the way they
+    read them: ~ for the home folder, spaces escaped with a backslash. After
+    /read it offers files on disk; after /unread, the files waiting.
+    Completes nothing else."""
+
+    def __init__(self, waiting: list[Attachment]) -> None:
         self._paths = PathCompleter(expanduser=True)
+        self._waiting = waiting  # the list main keeps, so always current
 
     def get_completions(
         self, document: Document, complete_event: CompleteEvent
     ) -> Iterable[Completion]:
-        line = _READ_LINE.fullmatch(document.text_before_cursor)
+        line = _PATHS_LINE.fullmatch(document.text_before_cursor)
         if line is None:
             return
-        # PathCompleter reads its whole document as one plain path.
         word = re.sub(r"\\(.)", r"\1", line["word"])
+        if line["command"] == "/read":
+            yield from self._on_disk(word, complete_event)
+        else:
+            yield from self._waiting_files(word, typed=len(line["word"]))
+
+    def _on_disk(
+        self, word: str, complete_event: CompleteEvent
+    ) -> Iterable[Completion]:
+        # PathCompleter reads its whole document as one plain path.
         for c in self._paths.get_completions(Document(word), complete_event):
             yield Completion(
-                re.sub(r"([\s\\])", r"\\\1", c.text),
+                _escaped(c.text),
                 start_position=c.start_position,
                 display=c.display,
             )
+
+    def _waiting_files(self, word: str, typed: int) -> Iterable[Completion]:
+        # Each waiting file once, by name with its path beside it, if the
+        # word starts its name or its path. Choosing one replaces the word.
+        for path in dict.fromkeys(f.path for f in self._waiting):
+            shown = _home_path(path)
+            if any(s.startswith(word) for s in (path.name, shown, str(path))):
+                yield Completion(
+                    _escaped(shown),
+                    start_position=-typed,
+                    display=path.name,
+                    display_meta=shown,
+                )
 
 
 def confirm(question: str) -> bool:
@@ -286,8 +324,8 @@ def main() -> None:
     except ChatError as e:
         sys.exit(f"folio: {e}")
 
-    session = make_session(ReadCompleter())
     waiting: list[Attachment] = []  # files from /read, sent with the next message
+    session = make_session(FileCompleter(waiting))
 
     while True:
         try:
