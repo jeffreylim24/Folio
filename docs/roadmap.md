@@ -29,7 +29,8 @@ come back in slice 3. The KBs it makes are test runs, cleared each time.
 - [x] Read files into the chat with `/read <path>`: text from .pdf,
       .docx, .txt and .md, sent with my next message; drag files onto
       the prompt after `/read`, or tab-complete. PR #3
-      (`feat/text-extraction`).
+      (`feat/text-extraction`). Follow-ups in PR #4: `/unread` to drop
+      a waiting file, and tables nested in .docx cells.
 - [ ] Relax CLAUDE.md's ingest rules for this slice (docs, on main).
 - [ ] The `ingest-resume` skill in the system prompt, and the KB path
       passed into `Chat`.
@@ -55,13 +56,10 @@ Decided (2026-12-16):
   data, it stays in a gitignored file that folio loads.
 
 Carried into this slice:
-- Tests for `cli.main`, the chat loop (CRAP 80.7), deferred from slice 1
+- Tests for `cli.main`, the chat loop (CRAP 100.3), deferred from slice 1
   until the CLI grows.
 - Splitting `setup_kb` (CRAP 8.0) if it grows.
-- From PR #3, for the ingest step: text in a table nested inside a
-  .docx table cell isn't read (check my resume in the done-when run),
-  and there is no `/clear` for waiting files. The rest of what PR #3
-  left is listed under its "Out of scope".
+- What PR #3 and PR #4 left is listed under their "Out of scope".
 
 ## Later slices (provisional)
 
