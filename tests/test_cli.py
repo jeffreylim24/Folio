@@ -378,6 +378,23 @@ def test_hold_files_shows_the_error_and_holds_nothing(capsys, tmp_path):
     assert out.endswith("\nWaiting for your next message: earlier.txt\n")
 
 
+def test_ctrl_c_while_reading_holds_nothing_and_folio_carries_on(
+    monkeypatch, capsys, tmp_path
+):
+    def interrupted(paths):
+        raise KeyboardInterrupt  # Ctrl-C while a slow file is being read
+
+    monkeypatch.setattr("folio.cli.read_files", interrupted)
+    waiting = [EARLIER]
+
+    hold_files(str(tmp_path / "big.pdf"), waiting)
+
+    assert waiting == [EARLIER]
+    assert capsys.readouterr().out == (
+        "[interrupted]\nWaiting for your next message: earlier.txt\n"
+    )
+
+
 def test_hold_files_silently_skips_a_file_already_waiting(capsys, tmp_path):
     (tmp_path / "a.txt").write_text("a")
     (tmp_path / "b.md").write_text("b")

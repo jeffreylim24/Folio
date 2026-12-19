@@ -72,7 +72,7 @@ didn't create it, folio refuses to use it rather than write into it.
 | Enter | Send |
 | `\` then Enter, Ctrl+J, or Esc then Enter | New line |
 | Tab | Complete a file path after `/read`, or a waiting file after `/unread` |
-| Ctrl-C | Stop the reply, or clear what you're typing |
+| Ctrl-C | Stop the reply or a `/read`, or clear what you're typing |
 | Ctrl-D | Quit |
 
 Shift+Enter sends the same signal as Enter in most terminals. To use it for

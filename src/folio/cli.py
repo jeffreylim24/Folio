@@ -95,10 +95,13 @@ def waiting_line(waiting: list[Attachment]) -> str:
 def hold_files(paths: str, waiting: list[Attachment]) -> None:
     """Read the files named in paths and add them to waiting, saying so for
     each. A file already waiting, or named twice, is silently held once. If
-    any can't be read, show why and add none of them. Then list everything
-    waiting, so earlier /reads aren't forgotten."""
+    any can't be read, or Ctrl-C stops the reading, say so and add none of
+    them. Then list everything waiting, so earlier /reads aren't
+    forgotten."""
     try:
         files = read_files(paths)
+    except KeyboardInterrupt:
+        print("[interrupted]")  # Ctrl-C stops a slow read, not folio
     except SourceError as e:
         print(f"[error] {e}")
     else:
