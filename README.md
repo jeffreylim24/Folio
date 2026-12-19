@@ -118,7 +118,8 @@ Waiting for your next message: notes.md
 
 - Press Tab after `/unread ` to choose from the files waiting: each is
   shown by name with its path beside it, and choosing one fills in the
-  path. Typing the start of a name or a path narrows the list.
+  path. Typing the start of its name, or of its path from `~` or `/`,
+  narrows the list.
 - Paths are written as for `/read`, and you can name several on one line.
   A file is known by its path, so of two files named `cv.pdf` in different
   folders only the one you name is dropped.

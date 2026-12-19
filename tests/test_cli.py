@@ -20,7 +20,7 @@ from folio.cli import (
     setup_kb,
 )
 from folio.kb import FolioState, create_folio, folio_state
-from folio.sources import Attachment, with_files
+from folio.sources import Attachment, paths_in, with_files
 
 
 @pytest.fixture
@@ -442,6 +442,19 @@ def test_hold_files_holds_same_named_files_from_different_folders(capsys, tmp_pa
     )
 
 
+def test_a_file_read_again_after_an_edit_keeps_its_first_text(capsys, tmp_path):
+    (tmp_path / "a.md").write_text("first")
+    waiting = []
+    hold_files(str(tmp_path / "a.md"), waiting)
+    capsys.readouterr()
+    (tmp_path / "a.md").write_text("edited")
+
+    hold_files(str(tmp_path / "a.md"), waiting)
+
+    assert waiting == [Attachment(tmp_path / "a.md", "first")]
+    assert capsys.readouterr().out == "Waiting for your next message: a.md\n"
+
+
 def test_a_file_typed_another_way_is_the_same_file(monkeypatch, tmp_path):
     (tmp_path / "a.txt").write_text("a")
     monkeypatch.chdir(tmp_path)
@@ -782,6 +795,15 @@ def test_same_named_files_are_told_apart_by_their_paths(docs):
         ("My CV.pdf", "~/My CV.pdf"),
         ("My CV.pdf", "~/notes/My CV.pdf"),
     ]
+
+
+def test_a_backslash_in_a_waiting_file_name_is_escaped(docs):
+    waiting = waiting_at(docs, "a\\b.md")
+
+    [line] = chosen("/unread ", waiting)
+
+    assert line == r"/unread ~/a\\b.md"
+    assert paths_in(line.removeprefix("/unread ")) == [waiting[0].path]
 
 
 def test_a_file_outside_the_home_folder_is_offered_by_its_full_path(docs, monkeypatch):
