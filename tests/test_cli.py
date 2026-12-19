@@ -423,6 +423,25 @@ def test_hold_files_holds_a_file_named_twice_on_a_line_once(capsys, tmp_path):
     )
 
 
+def test_hold_files_holds_same_named_files_from_different_folders(capsys, tmp_path):
+    for folder in ("a", "b"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "cv.md").write_text(folder)
+    waiting = []
+
+    hold_files(f"{tmp_path / 'a' / 'cv.md'} {tmp_path / 'b' / 'cv.md'}", waiting)
+
+    assert waiting == [
+        Attachment(tmp_path / "a" / "cv.md", "a"),
+        Attachment(tmp_path / "b" / "cv.md", "b"),
+    ]
+    assert capsys.readouterr().out == (
+        "Read cv.md (1 characters).\n"
+        "Read cv.md (1 characters).\n"
+        "Waiting for your next message: cv.md, cv.md\n"
+    )
+
+
 def test_a_file_typed_another_way_is_the_same_file(monkeypatch, tmp_path):
     (tmp_path / "a.txt").write_text("a")
     monkeypatch.chdir(tmp_path)
